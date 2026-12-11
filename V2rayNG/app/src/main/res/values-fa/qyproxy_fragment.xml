@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qyproxy_fragment_enabled">تکه‌بندی TCP خروجی</string>
+    <string name="qyproxy_fragment_hint">پیش‌فرض خاموش است. نوشتن‌های نخست TCP در اتصال کنترل و داده را تقسیم می‌کند؛ قالب UDP و دریافت از سرور تغییر نمی‌کند. ممکن است اتصال کندتر شود.</string>
+    <string name="qyproxy_fragment_packets">محدوده نوشتن (1-1 تا 1-8)</string>
+    <string name="qyproxy_fragment_length">طول تکه، بایت (1–4096)</string>
+    <string name="qyproxy_fragment_interval">فاصله تکه‌ها، میلی‌ثانیه (0–1000)</string>
+    <string name="qyproxy_fragment_max_split">حداکثر تکه در هر نوشتن (1–32)</string>
+    <string name="qyproxy_fragment_invalid">محدوده 1-1 تا 1-8، طول 1–4096 بایت، فاصله 0–1000 میلی‌ثانیه و حداکثر 1–32 تکه را وارد کنید. طول و فاصله می‌توانند یک عدد یا محدوده صعودی min-max باشند.</string>
+</resources>

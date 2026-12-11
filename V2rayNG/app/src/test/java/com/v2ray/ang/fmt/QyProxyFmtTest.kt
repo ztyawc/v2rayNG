@@ -3,6 +3,7 @@ package com.v2ray.ang.fmt
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.QyProxyOptions
+import com.v2ray.ang.dto.entities.QyProxyFragmentOptions
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.util.JsonUtil
 import org.junit.Assert.*
@@ -92,4 +93,51 @@ class QyProxyFmtTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun invalidRoleCannotBeExported() { QyProxyFmt.toUri(profile("unknown")) }
+
+    @Test fun cn2FragmentOptionsRoundTripThroughSharesAndBackupIndependentlyPerNode() {
+        for (role in listOf(QyProxyFmt.CN2, QyProxyFmt.CN2_DOWNLOAD)) for (enabled in listOf(false, true)) {
+            val original = profile(role).apply {
+                qyProxy = qyProxy!!.copy(tcpFragment = QyProxyFragmentOptions(enabled, "1-5", "64-128", "0-5", "12"))
+            }
+            val restored = QyProxyFmt.parse(AppConfig.QYPROXY + QyProxyFmt.toUri(original))!!
+            assertEquals(original.qyProxy, restored.qyProxy)
+            assertEquals(original, JsonUtil.fromJson(JsonUtil.toJson(original), ProfileItem::class.java))
+            assertNull(profile(role).qyProxy!!.tcpFragment)
+            assertNotEquals(profile(role).duplicateIdentity(), original.duplicateIdentity())
+        }
+    }
+
+    @Test fun fragmentImportRequiresAnExplicitBooleanAndRejectsUnsupportedEnabledSettings() {
+        val base = "qyproxy://test-user:test-secret@198.51.100.7:7025?role=cn2&sn=device&game-id=456&server-id=123"
+        assertNull(QyProxyFmt.parse(base)!!.qyProxy!!.tcpFragment)
+        assertEquals(QyProxyFragmentOptions(true), QyProxyFmt.parse(base + "&fragment=1")!!.qyProxy!!.tcpFragment)
+        assertFalse(QyProxyFmt.parse(base + "&fragment=0")!!.qyProxy!!.tcpFragment!!.enabled)
+        for (extra in listOf("&fragment=true", "&fragment=2", "&fragment=", "&fragment-length=64",
+            "&fragment=1&fragment=0", "&fragment=1&fragment-packets=tlshello", "&fragment=1&fragment-packets=0-3",
+            "&fragment=1&fragment-packets=1-9", "&fragment=1&fragment-length=0", "&fragment=1&fragment-length=4097",
+            "&fragment=1&fragment-length=100-50", "&fragment=1&fragment-length=1-2-3",
+            "&fragment=1&fragment-interval=-1", "&fragment=1&fragment-interval=1001",
+            "&fragment=1&fragment-max-split=0", "&fragment=1&fragment-max-split=33", "&fragment=1&fragment-max-split=1.5")) {
+            assertNull("Malformed synthetic fragment settings accepted", QyProxyFmt.parse(base + extra))
+        }
+        assertNull(QyProxyFmt.parse(base.replace("role=cn2", "role=primary") + "&fragment=1"))
+    }
+
+    @Test fun enabledFragmentRangesAreBoundedAndDisabledParametersDoNotBreakConnections() {
+        for (fragment in listOf(QyProxyFragmentOptions(true, "1-1", "1", "0", "1"),
+            QyProxyFragmentOptions(true, "1-8", "4096", "1000", "32"))) assertTrue(QyProxyFmt.isValidFragment(fragment))
+        for (length in listOf("", "-1", "10--20", " 50", "1.5", "4294967296", "1-99999999999")) {
+            assertFalse(QyProxyFmt.isValidFragment(QyProxyFragmentOptions(true, length = length)))
+        }
+        val off = profile().apply {
+            qyProxy = qyProxy!!.copy(tcpFragment = QyProxyFragmentOptions(false, length = "unfinished", interval = ""))
+        }
+        assertTrue(QyProxyFmt.isValid(off))
+        assertEquals(off.qyProxy, QyProxyFmt.parse(AppConfig.QYPROXY + QyProxyFmt.toUri(off))!!.qyProxy)
+        for (role in listOf(QyProxyFmt.PRIMARY, QyProxyFmt.CN2, QyProxyFmt.CN2_DOWNLOAD)) {
+            val old = profile(role)
+            assertNull(JsonUtil.fromJson(JsonUtil.toJson(old), ProfileItem::class.java)!!.qyProxy!!.tcpFragment)
+            assertFalse(QyProxyFmt.toUri(old).contains("fragment"))
+        }
+    }
 }

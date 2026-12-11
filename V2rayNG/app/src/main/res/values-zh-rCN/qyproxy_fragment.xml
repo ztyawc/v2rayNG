@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qyproxy_fragment_enabled">TCP 发送分片</string>
+    <string name="qyproxy_fragment_hint">默认关闭。拆分控制和数据连接最初几次发出的 TCP 数据；UDP 和服务端下行保持原有格式。可能增加连接耗时。</string>
+    <string name="qyproxy_fragment_packets">分片发送范围（1-1 至 1-8）</string>
+    <string name="qyproxy_fragment_length">分片长度，字节（1–4096）</string>
+    <string name="qyproxy_fragment_interval">分片间隔，毫秒（0–1000）</string>
+    <string name="qyproxy_fragment_max_split">每次发送最多分片数（1–32）</string>
+    <string name="qyproxy_fragment_invalid">请使用发送范围 1-1 至 1-8、长度 1–4096 字节、间隔 0–1000 毫秒及最大片数 1–32。长度和间隔可填单值或从小到大的 min-max 范围。</string>
+</resources>

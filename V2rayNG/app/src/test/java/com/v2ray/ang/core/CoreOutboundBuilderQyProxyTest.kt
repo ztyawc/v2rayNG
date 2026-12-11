@@ -3,6 +3,7 @@ package com.v2ray.ang.core
 import com.google.gson.JsonParser
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.QyProxyOptions
+import com.v2ray.ang.dto.entities.QyProxyFragmentOptions
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.util.JsonUtil
 import org.junit.Assert.*
@@ -59,5 +60,42 @@ class CoreOutboundBuilderQyProxyTest {
         assertEquals("hk", out.settings!!.gameArea)
         assertEquals("sg", out.settings!!.zone)
         assertFalse(out.mux!!.enabled)
+    }
+
+    @Test fun fragmentSettingsAreTcpOnlyAndIndependentOfGlobalTlsFragmentation() {
+        for (role in listOf("cn2", "cn2_download")) {
+            val p = profile().apply { qyProxy = qyProxy!!.copy(role = role,
+                tcpFragment = QyProxyFragmentOptions(true, "1-5", "64-128", "0-5", "12")) }
+            val out = CoreOutboundBuilder.toOutboundQyProxy(p)!!
+            assertNull(out.streamSettings!!.security)
+            assertEquals("tcp", out.streamSettings!!.network)
+            val stream = JsonParser.parseString(JsonUtil.toJson(out)).asJsonObject.getAsJsonObject("streamSettings")
+            val mask = stream.getAsJsonObject("finalmask")
+            assertFalse(mask.has("udp"))
+            val tcp = mask.getAsJsonArray("tcp")
+            assertEquals(1, tcp.size())
+            assertEquals("fragment", tcp[0].asJsonObject["type"].asString)
+            val settings = tcp[0].asJsonObject.getAsJsonObject("settings")
+            assertEquals("1-5", settings["packets"].asString)
+            assertEquals("64-128", settings["length"].asString)
+            assertEquals("0-5", settings["delay"].asString)
+            assertEquals("12", settings["maxSplit"].asString)
+            assertEquals(role, out.settings!!.role)
+            assertFalse(out.mux!!.enabled)
+        }
+    }
+
+    @Test fun defaultOffAndPrimaryKeepTheirOriginalTransportAndInvalidEnabledSettingsFail() {
+        for (role in listOf("primary", "cn2", "cn2_download")) {
+            val p = profile().apply { qyProxy = qyProxy!!.copy(role = role) }
+            assertNull(CoreOutboundBuilder.toOutboundQyProxy(p)!!.streamSettings!!.finalmask)
+            p.qyProxy = p.qyProxy!!.copy(tcpFragment = QyProxyFragmentOptions(false, length = "unfinished"))
+            assertNull(CoreOutboundBuilder.toOutboundQyProxy(p)!!.streamSettings!!.finalmask)
+        }
+        for (invalid in listOf(
+            profile().apply { qyProxy = qyProxy!!.copy(role = "primary", tcpFragment = QyProxyFragmentOptions(true)) },
+            profile().apply { qyProxy = qyProxy!!.copy(tcpFragment = QyProxyFragmentOptions(true, packets = "tlshello")) },
+            profile().apply { qyProxy = qyProxy!!.copy(tcpFragment = QyProxyFragmentOptions(true, interval = "1001")) }
+        )) assertNull(CoreOutboundBuilder.toOutboundQyProxy(invalid))
     }
 }

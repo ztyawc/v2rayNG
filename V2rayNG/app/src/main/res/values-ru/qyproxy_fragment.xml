@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qyproxy_fragment_enabled">Фрагментация исходящего TCP</string>
+    <string name="qyproxy_fragment_hint">По умолчанию выключена. Делит первые записи TCP управляющих соединений и данных; UDP и загрузка от сервера сохраняют свой формат. Может замедлить подключение.</string>
+    <string name="qyproxy_fragment_packets">Диапазон записей (от 1-1 до 1-8)</string>
+    <string name="qyproxy_fragment_length">Длина фрагмента, байт (1–4096)</string>
+    <string name="qyproxy_fragment_interval">Пауза между фрагментами, мс (0–1000)</string>
+    <string name="qyproxy_fragment_max_split">Максимум фрагментов на запись (1–32)</string>
+    <string name="qyproxy_fragment_invalid">Укажите диапазон от 1-1 до 1-8, длину 1–4096 байт, паузу 0–1000 мс и максимум 1–32 фрагмента. Длина и пауза принимают число или возрастающий диапазон min-max.</string>
+</resources>

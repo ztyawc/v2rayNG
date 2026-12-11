@@ -22,6 +22,8 @@ qyproxy://test-user:test-secret@198.51.100.8:7025?role=cn2_download&sn=test-devi
 
 为兼容之前发布的 CN2 配置，缺少 role 的旧分享链接、新建表单和 `QyProxyOptions` 仍默认使用 `cn2`。添加主线时需要明确选择“主线”或设置 `role=primary`。协议类型编号、持久化字段和 URI scheme 均保持原值。
 
+CN2 与 CN2 下载现可在节点内单独开启 TCP 发送分片，默认关闭。参数、适用范围与检查方法见 [CN2 发送分片说明](cn2-fragment.md)。
+
 ## 传输与生命周期
 
 - 控制流按五字节帧头和声明长度读取，区分两种 TLV 长度语义，进行 Configure / CHAP-MD5，解析当前回复的实际端口池。

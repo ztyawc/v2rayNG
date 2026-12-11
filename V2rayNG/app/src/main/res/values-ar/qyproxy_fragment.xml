@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qyproxy_fragment_enabled">تجزئة TCP الصادر</string>
+    <string name="qyproxy_fragment_hint">معطلة افتراضيًا. تقسّم عمليات كتابة TCP الأولى لاتصالات التحكم والبيانات؛ تحتفظ حزم UDP والتنزيل من الخادم بتنسيقها. قد تزيد زمن الاتصال.</string>
+    <string name="qyproxy_fragment_packets">نطاق الكتابة (من 1-1 إلى 1-8)</string>
+    <string name="qyproxy_fragment_length">طول الجزء بالبايت (1–4096)</string>
+    <string name="qyproxy_fragment_interval">الفاصل بالمللي ثانية (0–1000)</string>
+    <string name="qyproxy_fragment_max_split">أقصى أجزاء لكل كتابة (1–32)</string>
+    <string name="qyproxy_fragment_invalid">استخدم نطاقًا من 1-1 إلى 1-8 وطولًا 1–4096 بايت وفاصلًا 0–1000 مللي ثانية وحدًا أقصى 1–32 جزءًا. يقبل الطول والفاصل قيمة أو نطاق min-max تصاعديًا.</string>
+</resources>

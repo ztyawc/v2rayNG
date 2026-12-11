@@ -298,6 +298,17 @@ object CoreOutboundBuilder {
                 clientVersion = options.version
                 level = AppConfig.DEFAULT_LEVEL
             }
+            options.tcpFragment?.takeIf { it.enabled }?.let { fragment ->
+                streamSettings?.finalmask = OutboundBean.StreamSettingsBean.FinalMaskBean(
+                    tcp = listOf(OutboundBean.StreamSettingsBean.FinalMaskBean.MaskBean(
+                        type = "fragment",
+                        settings = OutboundBean.StreamSettingsBean.FinalMaskBean.MaskBean.MaskSettingsBean(
+                            packets = fragment.packets, length = fragment.length,
+                            delay = fragment.interval, maxSplit = fragment.maxSplit
+                        )
+                    ))
+                )
+            }
         }
     }
 

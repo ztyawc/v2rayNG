@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qyproxy_fragment_enabled">বহির্গামী TCP খণ্ডিতকরণ</string>
+    <string name="qyproxy_fragment_hint">ডিফল্টে বন্ধ। নিয়ন্ত্রণ ও ডেটা সংযোগের প্রথম TCP লেখাগুলি ভাগ করে; UDP এবং সার্ভার থেকে ডাউনলোডের বিন্যাস অপরিবর্তিত থাকে। সংযোগ ধীর হতে পারে।</string>
+    <string name="qyproxy_fragment_packets">লেখার পরিসর (1-1 থেকে 1-8)</string>
+    <string name="qyproxy_fragment_length">খণ্ডের দৈর্ঘ্য, বাইট (1–4096)</string>
+    <string name="qyproxy_fragment_interval">খণ্ডের ব্যবধান, ms (0–1000)</string>
+    <string name="qyproxy_fragment_max_split">প্রতি লেখায় সর্বোচ্চ খণ্ড (1–32)</string>
+    <string name="qyproxy_fragment_invalid">1-1 থেকে 1-8 পরিসর, 1–4096 বাইট দৈর্ঘ্য, 0–1000 ms ব্যবধান ও সর্বোচ্চ 1–32 খণ্ড দিন। দৈর্ঘ্য ও ব্যবধান একটি সংখ্যা বা ঊর্ধ্বক্রমে min-max পরিসর হতে পারে।</string>
+</resources>
