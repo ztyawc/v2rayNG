@@ -99,7 +99,6 @@ data class V2rayConfig(
             var zone: String? = null,
             var product: String? = null,
             var clientVersion: String? = null,
-            var tcpFragment: StreamSettingsBean.FinalMaskBean.MaskBean.MaskSettingsBean? = null,
             /*VMess/VLESS*/
             var id: String? = null,
             var security: String? = null,
@@ -372,7 +371,6 @@ data class V2rayConfig(
             val clientIp: String? = null,
             val skipFallback: Boolean? = null,
             val tag: String? = null,
-            val queryStrategy: String? = null,
         )
     }
 

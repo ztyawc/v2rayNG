@@ -14,7 +14,6 @@ import com.v2ray.ang.enums.BalancerStrategyType
 import com.v2ray.ang.enums.CoreResolvedType
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.extension.isNotNullEmpty
-import com.v2ray.ang.fmt.QyProxyFmt
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.util.HttpUtil
@@ -208,7 +207,6 @@ object CoreConfigManager {
         configureDns(configContext, v2rayConfig, policyGroupBalancerTags)
         configureLocalDns(configContext, v2rayConfig)
         configureRootModeDns(v2rayConfig)
-        configureQyProxyDownloadDns(v2rayConfig)
 
         // (added by getDns / getCustomLocalDns) to use the balancer, then add
         // the catch-all balancer rule.
@@ -932,26 +930,6 @@ object CoreConfigManager {
                 )
             )
         }
-    }
-
-    /** The selected download transport carries IPv4 targets, including DNS results. */
-    internal fun configureQyProxyDownloadDns(v2rayConfig: V2rayConfig) {
-        if (v2rayConfig.outbounds.none { it.tag == AppConfig.TAG_PROXY &&
-                it.protocol.equals(EConfigType.QYPROXY.name, true) && it.settings?.role == QyProxyFmt.CN2_DOWNLOAD }) return
-        val dns = v2rayConfig.dns ?: return
-        val servers = dns.servers ?: return
-        val directDnsTags = v2rayConfig.routing.rules.filter { it.outboundTag == AppConfig.TAG_DIRECT }
-            .flatMap { it.inboundTag.orEmpty() }.toSet()
-        // Limit proxy DNS answers at runtime; direct resolvers and saved IPv6
-        // preferences retain their own behavior. No target is sent directly as fallback.
-        dns.servers = ArrayList(servers.map { server ->
-            when (server) {
-                is String -> V2rayConfig.DnsBean.ServersBean(address = server, queryStrategy = "UseIPv4")
-                is V2rayConfig.DnsBean.ServersBean -> if (server.tag in directDnsTags) server
-                    else server.copy(queryStrategy = "UseIPv4")
-                else -> server
-            }
-        })
     }
 
     private fun buildDnsHostsFromRoutingRules(configContext: CoreConfigContext): MutableMap<String, Any> {

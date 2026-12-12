@@ -7,7 +7,6 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.QyProxyOptions
-import com.v2ray.ang.dto.entities.QyProxyFragmentOptions
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.fmt.QyProxyFmt
 import com.v2ray.ang.handler.AngConfigManager
@@ -21,24 +20,19 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class QyProxyField(val label: Int, val initial: String = "", val numeric: Boolean = false, val fragment: Boolean = false) {
+enum class QyProxyField(val label: Int, val initial: String = "", val numeric: Boolean = false) {
     Remarks(R.string.server_lab_remarks), Address(R.string.server_lab_address),
     Port(R.string.server_lab_port, numeric = true), Username(R.string.server_lab_cmcc_username),
     Password(R.string.server_lab_cmcc_password), SN(R.string.qyproxy_sn),
     GameId(R.string.qyproxy_game_id, numeric = true), ServerId(R.string.qyproxy_server_id, numeric = true),
     GameArea(R.string.qyproxy_game_area, "default"), Zone(R.string.qyproxy_zone),
     ClientType(R.string.qyproxy_client_type, "20", true), Product(R.string.qyproxy_product, "hy-android"),
-    Version(R.string.qyproxy_version, "1.0.0"),
-    FragmentPackets(R.string.qyproxy_fragment_packets, "1-3", fragment = true),
-    FragmentLength(R.string.qyproxy_fragment_length, "50-100", fragment = true),
-    FragmentInterval(R.string.qyproxy_fragment_interval, "10-20", fragment = true),
-    FragmentMaxSplit(R.string.qyproxy_fragment_max_split, "10", numeric = true, fragment = true)
+    Version(R.string.qyproxy_version, "1.0.0")
 }
 
 data class QyProxyEditorState(
     val fields: Map<QyProxyField, String>,
     val role: String = QyProxyFmt.CN2,
-    val fragmentEnabled: Boolean = false,
     val loading: Boolean = true,
     val ready: Boolean = false,
     val saving: Boolean = false,
@@ -50,7 +44,6 @@ data class QyProxyEditorState(
 sealed interface QyProxyEditorAction {
     data class Edit(val field: QyProxyField, val value: String) : QyProxyEditorAction
     data class Role(val value: String) : QyProxyEditorAction
-    data class Fragment(val enabled: Boolean) : QyProxyEditorAction
     data object Save : QyProxyEditorAction
 }
 
@@ -67,8 +60,7 @@ class QyProxyEditorViewModel(
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(QyProxyEditorState(
         fields = QyProxyField.entries.associateWith { savedState.get<String>("qy_${it.name}") ?: it.initial },
-        role = savedState["qy_role"] ?: QyProxyFmt.CN2,
-        fragmentEnabled = savedState["qy_fragment_enabled"] ?: false
+        role = savedState["qy_role"] ?: QyProxyFmt.CN2
     ))
     val uiState = mutableState.asStateFlow()
     private var opened = false
@@ -92,13 +84,9 @@ class QyProxyEditorViewModel(
                 profile = loaded
                 val options = loaded.qyProxy ?: QyProxyOptions()
                 if (!restore) {
-                    mutableState.value = QyProxyEditorState(fields = fieldsFrom(loaded, options), role = options.role,
-                        fragmentEnabled = options.tcpFragment?.enabled == true && QyProxyFmt.supportsFragment(options.role),
-                        loading = false, ready = true)
+                    mutableState.value = QyProxyEditorState(fields = fieldsFrom(loaded, options), role = options.role, loading = false, ready = true)
                 } else {
-                    val state = mutableState.value
-                    mutableState.value = state.copy(loading = false, ready = true,
-                        fragmentEnabled = state.fragmentEnabled && QyProxyFmt.supportsFragment(state.role))
+                    mutableState.value = mutableState.value.copy(loading = false, ready = true)
                 }
                 rememberForm()
             } catch (e: CancellationException) {
@@ -115,18 +103,11 @@ class QyProxyEditorViewModel(
         if (state.loading || state.saving || profile == null || state.savedGuid != null) return
         when (action) {
             is QyProxyEditorAction.Edit -> {
-                if (action.field.fragment && (!state.fragmentEnabled || !QyProxyFmt.supportsFragment(state.role))) return
                 mutableState.value = state.copy(fields = state.fields + (action.field to action.value), error = null)
                 rememberForm()
             }
             is QyProxyEditorAction.Role -> {
-                mutableState.value = state.copy(role = action.value,
-                    fragmentEnabled = state.fragmentEnabled && QyProxyFmt.supportsFragment(action.value), error = null)
-                rememberForm()
-            }
-            is QyProxyEditorAction.Fragment -> {
-                if (!QyProxyFmt.supportsFragment(state.role)) return
-                mutableState.value = state.copy(fragmentEnabled = action.enabled, error = null)
+                mutableState.value = state.copy(role = action.value, error = null)
                 rememberForm()
             }
             QyProxyEditorAction.Save -> save()
@@ -137,17 +118,12 @@ class QyProxyEditorViewModel(
         savedState["qy_guid"] = guid
         savedState["qy_ready"] = true
         savedState["qy_role"] = mutableState.value.role
-        savedState["qy_fragment_enabled"] = mutableState.value.fragmentEnabled
         mutableState.value.fields.forEach { (key, value) -> savedState["qy_${key.name}"] = value }
     }
 
     private fun save() {
         val state = mutableState.value
         val config = buildProfile(state, profile ?: return)
-        if (config.qyProxy?.tcpFragment?.let { !QyProxyFmt.isValidFragment(it) } == true) {
-            mutableState.value = state.copy(error = R.string.qyproxy_fragment_invalid)
-            return
-        }
         if (config.remarks.isBlank() || !QyProxyFmt.isValid(config)) {
             mutableState.value = state.copy(error = R.string.qyproxy_invalid_config)
             return
@@ -177,25 +153,18 @@ class QyProxyEditorViewModel(
         QyProxyField.GameId to o.gameId.takeIf { it != 0L }?.toString().orEmpty(),
         QyProxyField.ServerId to o.serverId.takeIf { it != 0L }?.toString().orEmpty(),
         QyProxyField.GameArea to o.gameArea, QyProxyField.Zone to o.zone, QyProxyField.ClientType to o.clientType.toString(),
-        QyProxyField.Product to o.product, QyProxyField.Version to o.version,
-        QyProxyField.FragmentPackets to (o.tcpFragment?.packets ?: "1-3"),
-        QyProxyField.FragmentLength to (o.tcpFragment?.length ?: "50-100"),
-        QyProxyField.FragmentInterval to (o.tcpFragment?.interval ?: "10-20"),
-        QyProxyField.FragmentMaxSplit to (o.tcpFragment?.maxSplit ?: "10")
+        QyProxyField.Product to o.product, QyProxyField.Version to o.version
     )
 
     private fun buildProfile(state: QyProxyEditorState, initial: ProfileItem): ProfileItem {
         fun value(field: QyProxyField) = state.fields[field].orEmpty()
-        val fragment = QyProxyFragmentOptions(state.fragmentEnabled, value(QyProxyField.FragmentPackets),
-            value(QyProxyField.FragmentLength), value(QyProxyField.FragmentInterval), value(QyProxyField.FragmentMaxSplit))
         return initial.copy(
             remarks = value(QyProxyField.Remarks).trim(), server = value(QyProxyField.Address).trim(), serverPort = value(QyProxyField.Port).trim(),
             username = value(QyProxyField.Username), password = value(QyProxyField.Password),
             qyProxy = QyProxyOptions(state.role, value(QyProxyField.SN),
                 value(QyProxyField.GameId).toLongOrNull() ?: 0, value(QyProxyField.ServerId).toLongOrNull() ?: 0,
                 value(QyProxyField.ClientType).toLongOrNull() ?: 0, value(QyProxyField.GameArea), value(QyProxyField.Zone),
-                value(QyProxyField.Product), value(QyProxyField.Version),
-                fragment.takeIf { it != QyProxyFragmentOptions() || initial.qyProxy?.tcpFragment != null })
+                value(QyProxyField.Product), value(QyProxyField.Version))
         )
     }
 }

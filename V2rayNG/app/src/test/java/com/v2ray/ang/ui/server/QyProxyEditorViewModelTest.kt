@@ -5,9 +5,7 @@ import androidx.lifecycle.ViewModelStore
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.QyProxyOptions
-import com.v2ray.ang.dto.entities.QyProxyFragmentOptions
 import com.v2ray.ang.enums.EConfigType
-import com.v2ray.ang.fmt.QyProxyFmt
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.*
@@ -26,96 +24,6 @@ class QyProxyEditorViewModelTest {
         password = "test-secret"
         subscriptionId = "stable-group"
         qyProxy = QyProxyOptions(sn = "test-device", gameId = 456, serverId = 123, gameArea = "hk")
-    }
-
-    @Test fun fragmentDefaultsOffAndRestoresEditsSavesAndReopensByGuid() = runTest {
-        val d = StandardTestDispatcher(testScheduler); Dispatchers.setMain(d)
-        var stored = profile()
-        val handle = SavedStateHandle()
-        try {
-            val vm = QyProxyEditorViewModel(handle, { stored }, { guid, p -> stored = p; guid }, { "guid-1" }, d)
-            vm.open("guid-1", "another-group", true)
-            vm.onAction(QyProxyEditorAction.Fragment(true))
-            assertFalse(vm.uiState.value.fragmentEnabled)
-            advanceUntilIdle()
-            assertFalse(vm.uiState.value.fragmentEnabled)
-            assertEquals("50-100", vm.uiState.value.fields[QyProxyField.FragmentLength])
-            vm.onAction(QyProxyEditorAction.Fragment(true))
-            vm.onAction(QyProxyEditorAction.Edit(QyProxyField.FragmentLength, "64-128"))
-            vm.onAction(QyProxyEditorAction.Edit(QyProxyField.FragmentInterval, "0-5"))
-            vm.onAction(QyProxyEditorAction.Edit(QyProxyField.FragmentMaxSplit, "12"))
-            vm.onAction(QyProxyEditorAction.Role(QyProxyFmt.CN2_DOWNLOAD))
-            val restored = QyProxyEditorViewModel(handle, { stored }, { guid, p -> stored = p; guid }, { "guid-1" }, d)
-            restored.open("guid-1", "", true); advanceUntilIdle()
-            assertTrue(restored.uiState.value.fragmentEnabled)
-            assertEquals("64-128", restored.uiState.value.fields[QyProxyField.FragmentLength])
-            restored.onAction(QyProxyEditorAction.Save)
-            restored.onAction(QyProxyEditorAction.Fragment(false))
-            advanceUntilIdle()
-            assertEquals("guid-1", restored.uiState.value.savedGuid)
-            assertTrue(restored.uiState.value.restartService)
-            assertEquals("stable-group", stored.subscriptionId)
-            assertEquals(QyProxyFragmentOptions(true, "1-3", "64-128", "0-5", "12"), stored.qyProxy!!.tcpFragment)
-            val reopen = QyProxyEditorViewModel(SavedStateHandle(), { stored }, { _, _ -> error("unexpected save") }, { "" }, d)
-            reopen.open("guid-1", "", false); advanceUntilIdle()
-            assertTrue(reopen.uiState.value.fragmentEnabled)
-            assertEquals("64-128", reopen.uiState.value.fields[QyProxyField.FragmentLength])
-            val other = QyProxyEditorViewModel(handle, { profile() }, { _, _ -> error("unexpected save") }, { "" }, d)
-            other.open("guid-2", "", false); advanceUntilIdle()
-            assertFalse(other.uiState.value.fragmentEnabled)
-            assertEquals("50-100", other.uiState.value.fields[QyProxyField.FragmentLength])
-        } finally { Dispatchers.resetMain() }
-    }
-
-    @Test fun switchingToPrimaryDisablesFragmentationAndIgnoresHiddenControls() = runTest {
-        val d = StandardTestDispatcher(testScheduler); Dispatchers.setMain(d)
-        var stored = profile().apply { qyProxy = qyProxy!!.copy(tcpFragment = QyProxyFragmentOptions(true, length = "64")) }
-        try {
-            val vm = QyProxyEditorViewModel(SavedStateHandle(), { stored }, { guid, p -> stored = p; guid }, { "" }, d)
-            vm.open("guid-1", "", false); advanceUntilIdle()
-            assertTrue(vm.uiState.value.fragmentEnabled)
-            vm.onAction(QyProxyEditorAction.Role(QyProxyFmt.PRIMARY))
-            assertFalse(vm.uiState.value.fragmentEnabled)
-            vm.onAction(QyProxyEditorAction.Fragment(true))
-            vm.onAction(QyProxyEditorAction.Edit(QyProxyField.FragmentLength, "128"))
-            assertFalse(vm.uiState.value.fragmentEnabled)
-            assertEquals("64", vm.uiState.value.fields[QyProxyField.FragmentLength])
-            vm.onAction(QyProxyEditorAction.Role(QyProxyFmt.CN2))
-            assertFalse(vm.uiState.value.fragmentEnabled)
-            vm.onAction(QyProxyEditorAction.Role(QyProxyFmt.PRIMARY))
-            vm.onAction(QyProxyEditorAction.Save); advanceUntilIdle()
-            assertEquals(QyProxyFmt.PRIMARY, stored.qyProxy!!.role)
-            assertFalse(stored.qyProxy!!.tcpFragment!!.enabled)
-            assertEquals("64", stored.qyProxy!!.tcpFragment!!.length)
-        } finally { Dispatchers.resetMain() }
-    }
-
-    @Test fun invalidEnabledFragmentParametersBlockSaveButDisablingKeepsNodeUsable() = runTest {
-        val d = StandardTestDispatcher(testScheduler); Dispatchers.setMain(d)
-        var writes = 0; var stored: ProfileItem? = null
-        try {
-            val vm = QyProxyEditorViewModel(SavedStateHandle(), { profile() }, { guid, p -> writes++; stored = p; guid }, { "" }, d)
-            vm.open("guid-1", "", false); advanceUntilIdle()
-            vm.onAction(QyProxyEditorAction.Edit(QyProxyField.FragmentLength, "ignored"))
-            assertEquals("50-100", vm.uiState.value.fields[QyProxyField.FragmentLength])
-            vm.onAction(QyProxyEditorAction.Fragment(true))
-            for ((field, value) in listOf(QyProxyField.FragmentPackets to "tlshello", QyProxyField.FragmentLength to "0",
-                QyProxyField.FragmentLength to "", QyProxyField.FragmentInterval to "1001", QyProxyField.FragmentMaxSplit to "0")) {
-                vm.onAction(QyProxyEditorAction.Edit(field, value))
-                vm.onAction(QyProxyEditorAction.Save)
-                assertEquals(R.string.qyproxy_fragment_invalid, vm.uiState.value.error)
-                assertFalse(vm.uiState.value.saving)
-                assertEquals(0, writes)
-                vm.onAction(QyProxyEditorAction.Edit(field, field.initial))
-                assertNull(vm.uiState.value.error)
-            }
-            vm.onAction(QyProxyEditorAction.Edit(QyProxyField.FragmentLength, "unfinished"))
-            vm.onAction(QyProxyEditorAction.Fragment(false))
-            vm.onAction(QyProxyEditorAction.Save); advanceUntilIdle()
-            assertEquals(1, writes)
-            assertFalse(stored!!.qyProxy!!.tcpFragment!!.enabled)
-            assertEquals("unfinished", stored.qyProxy!!.tcpFragment!!.length)
-        } finally { Dispatchers.resetMain() }
     }
 
     @Test fun loadEditSaveAndReopenPreserveStableIdsAndRole() = runTest {
