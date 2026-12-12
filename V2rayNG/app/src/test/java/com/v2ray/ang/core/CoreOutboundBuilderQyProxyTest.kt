@@ -69,13 +69,20 @@ class CoreOutboundBuilderQyProxyTest {
             val out = CoreOutboundBuilder.toOutboundQyProxy(p)!!
             assertNull(out.streamSettings!!.security)
             assertEquals("tcp", out.streamSettings!!.network)
-            val stream = JsonParser.parseString(JsonUtil.toJson(out)).asJsonObject.getAsJsonObject("streamSettings")
-            val mask = stream.getAsJsonObject("finalmask")
-            assertFalse(mask.has("udp"))
-            val tcp = mask.getAsJsonArray("tcp")
-            assertEquals(1, tcp.size())
-            assertEquals("fragment", tcp[0].asJsonObject["type"].asString)
-            val settings = tcp[0].asJsonObject.getAsJsonObject("settings")
+            val json = JsonParser.parseString(JsonUtil.toJson(out)).asJsonObject
+            val stream = json.getAsJsonObject("streamSettings")
+            val settings = if (role == "cn2_download") {
+                assertFalse(stream.has("finalmask"))
+                json.getAsJsonObject("settings").getAsJsonObject("tcpFragment")
+            } else {
+                assertFalse(json.getAsJsonObject("settings").has("tcpFragment"))
+                val mask = stream.getAsJsonObject("finalmask")
+                assertFalse(mask.has("udp"))
+                val tcp = mask.getAsJsonArray("tcp")
+                assertEquals(1, tcp.size())
+                assertEquals("fragment", tcp[0].asJsonObject["type"].asString)
+                tcp[0].asJsonObject.getAsJsonObject("settings")
+            }
             assertEquals("1-5", settings["packets"].asString)
             assertEquals("64-128", settings["length"].asString)
             assertEquals("0-5", settings["delay"].asString)
@@ -83,6 +90,20 @@ class CoreOutboundBuilderQyProxyTest {
             assertEquals(role, out.settings!!.role)
             assertFalse(out.mux!!.enabled)
         }
+    }
+
+    @Test fun downloadDefaultsAreAppliedAfterNegotiationAndOldDisabledNodesHaveNoNativeMask() {
+        val p = profile().apply { qyProxy = qyProxy!!.copy(role = "cn2_download", tcpFragment = QyProxyFragmentOptions(true)) }
+        val out = CoreOutboundBuilder.toOutboundQyProxy(p)!!
+        assertNull(out.streamSettings!!.finalmask)
+        assertEquals("1-3", out.settings!!.tcpFragment!!.packets)
+        assertEquals("50-100", out.settings!!.tcpFragment!!.length)
+        assertEquals("10-20", out.settings!!.tcpFragment!!.delay)
+        assertEquals("10", out.settings!!.tcpFragment!!.maxSplit)
+        p.qyProxy = p.qyProxy!!.copy(tcpFragment = null)
+        assertNull(CoreOutboundBuilder.toOutboundQyProxy(p)!!.settings!!.tcpFragment)
+        p.qyProxy = p.qyProxy!!.copy(tcpFragment = QyProxyFragmentOptions(false, length = "unfinished"))
+        assertNull(CoreOutboundBuilder.toOutboundQyProxy(p)!!.settings!!.tcpFragment)
     }
 
     @Test fun defaultOffAndPrimaryKeepTheirOriginalTransportAndInvalidEnabledSettingsFail() {

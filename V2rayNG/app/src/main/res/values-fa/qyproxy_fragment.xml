@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="qyproxy_fragment_enabled">تکه‌بندی TCP خروجی</string>
-    <string name="qyproxy_fragment_hint">پیش‌فرض خاموش است. نوشتن‌های نخست TCP در اتصال کنترل و داده را تقسیم می‌کند؛ قالب UDP و دریافت از سرور تغییر نمی‌کند. ممکن است اتصال کندتر شود.</string>
+    <string name="qyproxy_fragment_hint">پیش‌فرض خاموش است. نوشتن‌های نخست TCP خروجی را تقسیم می‌کند. دانلود CN2 پس از ورود و برقراری کانال داده تکه‌بندی را آغاز می‌کند. UDP و دریافت از سرور تغییر نمی‌کند. ممکن است اتصال کندتر شود.</string>
     <string name="qyproxy_fragment_packets">محدوده نوشتن (1-1 تا 1-8)</string>
     <string name="qyproxy_fragment_length">طول تکه، بایت (1–4096)</string>
     <string name="qyproxy_fragment_interval">فاصله تکه‌ها، میلی‌ثانیه (0–1000)</string>

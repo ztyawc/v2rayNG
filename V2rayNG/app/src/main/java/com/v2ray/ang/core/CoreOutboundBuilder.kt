@@ -299,15 +299,19 @@ object CoreOutboundBuilder {
                 level = AppConfig.DEFAULT_LEVEL
             }
             options.tcpFragment?.takeIf { it.enabled }?.let { fragment ->
-                streamSettings?.finalmask = OutboundBean.StreamSettingsBean.FinalMaskBean(
-                    tcp = listOf(OutboundBean.StreamSettingsBean.FinalMaskBean.MaskBean(
-                        type = "fragment",
-                        settings = OutboundBean.StreamSettingsBean.FinalMaskBean.MaskBean.MaskSettingsBean(
-                            packets = fragment.packets, length = fragment.length,
-                            delay = fragment.interval, maxSplit = fragment.maxSplit
-                        )
-                    ))
+                val maskSettings = OutboundBean.StreamSettingsBean.FinalMaskBean.MaskBean.MaskSettingsBean(
+                    packets = fragment.packets, length = fragment.length,
+                    delay = fragment.interval, maxSplit = fragment.maxSplit
                 )
+                if (options.role == QyProxyFmt.CN2_DOWNLOAD) {
+                    settings?.tcpFragment = maskSettings
+                } else {
+                    streamSettings?.finalmask = OutboundBean.StreamSettingsBean.FinalMaskBean(
+                        tcp = listOf(OutboundBean.StreamSettingsBean.FinalMaskBean.MaskBean(
+                            type = "fragment", settings = maskSettings
+                        ))
+                    )
+                }
             }
         }
     }

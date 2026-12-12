@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="qyproxy_fragment_enabled">TCP send fragmentation</string>
-    <string name="qyproxy_fragment_hint">Off by default. Splits early outgoing TCP writes on control and data connections; UDP and server downloads keep their existing framing. May slow connection setup.</string>
+    <string name="qyproxy_fragment_hint">Off by default. Splits early outgoing TCP writes. CN2 download starts after login and session setup. UDP and server downloads keep their existing framing. May slow connections.</string>
     <string name="qyproxy_fragment_packets">Write range (1-1 to 1-8)</string>
     <string name="qyproxy_fragment_length">Fragment length in bytes (1–4096)</string>
     <string name="qyproxy_fragment_interval">Fragment delay in ms (0–1000)</string>
