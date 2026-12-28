@@ -5,19 +5,20 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.util.HttpHeaderParser
 import com.v2ray.ang.util.JsonUtil
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Test
 
 class CoreOutboundBuilderHttpTest {
-    @Test(expected = IllegalArgumentException::class)
+    @Test
     fun rejectsInvalidHeadersRestoredFromJson() {
         val profile = JsonUtil.fromJson("{\"configType\":\"HTTP\",\"server\":\"192.0.2.1\",\"serverPort\":\"443\",\"httpHeaders\":{\"X-Test\":\"te\\u0000st\"}}", ProfileItem::class.java)!!
-        CoreOutboundBuilder.toOutboundHttp(profile)
+        assertThrows(IllegalArgumentException::class.java) { CoreOutboundBuilder.toOutboundHttp(profile) }
     }
 
     @Test

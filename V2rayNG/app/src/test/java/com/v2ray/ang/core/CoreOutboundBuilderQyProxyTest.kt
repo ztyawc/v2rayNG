@@ -5,8 +5,8 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.QyProxyOptions
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.util.JsonUtil
-import org.junit.Assert.*
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
 
 class CoreOutboundBuilderQyProxyTest {
     private fun profile() = ProfileItem.create(EConfigType.QYPROXY).apply {

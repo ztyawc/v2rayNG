@@ -5,8 +5,8 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.UuSniOptions
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.util.JsonUtil
-import org.junit.Assert.*
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
 
 class UuSniFmtTest {
     private fun profile() = ProfileItem.create(EConfigType.UUSNI).apply {
@@ -39,7 +39,7 @@ class UuSniFmtTest {
             base.replace(":5556?", ":5556/path?"), base.replace("203.0.113.10", "[::1]"),
             base.replace("203.0.113.10", "node.test"), base.replace("203.0.113.10", "user@203.0.113.10"),
             base.replace(":5556", ":0"), base.replace(":5556", ":65536"), base.replace("uusni:", "socks:"))
-            .forEach { assertNull(it, UuSniFmt.parse(it)) }
+            .forEach { assertNull(UuSniFmt.parse(it), it) }
     }
 
     @Test fun invalidProfilesCannotBeBuiltOrShared() {

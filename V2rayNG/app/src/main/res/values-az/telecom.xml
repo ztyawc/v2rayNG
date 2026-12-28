@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="menu_item_import_config_manually_private_socks">[Xüsusi SOCKS] əlavə et</string>
+    <string name="server_private_socks">Xüsusi SOCKS</string>
+    <string name="server_lab_cmcc_username">İstifadəçi adı</string>
+    <string name="server_lab_cmcc_password">Şifrə</string>
+    <string name="server_lab_cmcc_protocol">Doğrulama üsulu</string>
+    <string name="server_lab_http_headers">Xüsusi HTTP başlıqları</string>
+    <string name="server_lab_http_headers_hint">Hər sətirdə bir başlıq yazın (Ad: Dəyər)</string>
+    <string name="server_lab_http_headers_invalid">%1$d nömrəli sətirdə HTTP başlığı yanlışdır (%2$s)</string>
+    <string name="server_lab_http_headers_missing_colon">iki nöqtə çatışmır</string>
+    <string name="server_lab_http_headers_invalid_name">başlığın adı yanlışdır</string>
+    <string name="server_lab_http_headers_invalid_value">başlığın dəyəri yanlışdır</string>
+    <string name="server_lab_http_headers_duplicate_name">başlığın adı təkrarlanır</string>
+    <string name="server_qyproxy">Əsas xətt / CN2 / CN2 endirmə</string>
+    <string name="menu_item_import_config_manually_qyproxy">[Əsas xətt / CN2 / CN2 endirmə] əlavə et</string>
+    <string name="qyproxy_primary">Əsas xətt</string>
+    <string name="qyproxy_cn2">CN2</string>
+    <string name="qyproxy_cn2_download">CN2 endirmə</string>
+    <string name="qyproxy_sn">Cihazın seriya nömrəsi</string>
+    <string name="qyproxy_game_id">Oyun ID-si</string>
+    <string name="qyproxy_server_id">Server ID-si</string>
+    <string name="qyproxy_game_area">Oyun bölgəsi</string>
+    <string name="qyproxy_zone">Zona</string>
+    <string name="qyproxy_client_type">Klientin növü</string>
+    <string name="qyproxy_product">Klientin məhsul adı</string>
+    <string name="qyproxy_version">Klientin versiyası</string>
+    <string name="qyproxy_credentials_hint">Əsas xətt üçün şəxsi server şifrənizi, CN2 xətləri üçün xüsusi CN2 şifrəsini istifadə edin. Serverin ilkin istifadəçi adını, idarəetmə portunu, cihazın seriya nömrəsini, oyun və server ID-lərini daxil edin.</string>
+    <string name="qyproxy_invalid_config">Tələb olunan sahələri, serverin IPv4 ünvanını və ya host adını, portu (1–65535) və ID-ləri (1–4294967295) yoxlayın.</string>
+    <string name="server_uusni">UU SNI (TCP)</string>
+    <string name="menu_item_import_config_manually_uusni">[UU SNI] əlavə et</string>
+    <string name="uusni_obfs_key">Gizlətmə dəyəri (obfs_key, 0–255)</string>
+    <string name="uusni_crypt">Hədəf ünvanını şifrələ (sni_crypt)</string>
+    <string name="uusni_hint">Yalnız TCP dəstəklənir. Serverin IPv4 ünvanını, portunu və gizlətmə dəyərini daxil edin.</string>
+    <string name="uusni_invalid_config">Qeyd, düzgün IPv4 ünvanı, port (1–65535) və gizlətmə dəyəri (0–255) daxil edin.</string>
+    <string name="server_vks6">VK S6 (TCP)</string>
+    <string name="menu_item_import_config_manually_vks6">[VK S6] əlavə et</string>
+    <string name="vks6_port_end">Serverin son portu (istəyə bağlı)</string>
+    <string name="vks6_username">Sessiyanın istifadəçi adı</string>
+    <string name="vks6_password">Sessiyanın şifrəsi</string>
+    <string name="vks6_hint">Yalnız TCP/IPv4 dəstəklənir. Cari VK sessiyasının server və giriş məlumatlarını daxil edin. Sabit port istifadə etmək üçün son port sahəsini boş saxlayın.</string>
+    <string name="vks6_invalid_config">Qeyd, düzgün IPv4 ünvanı, artan sıra ilə portlar (1–65535) və hər biri 1–255 UTF-8 baytından ibarət sessiya məlumatlarını daxil edin.</string>
+</resources>

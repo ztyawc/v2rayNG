@@ -4,10 +4,10 @@ import com.google.gson.JsonParser
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.util.JsonUtil
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Test
 
 class CoreOutboundBuilderPrivateSocksTest {
 
@@ -55,6 +55,7 @@ class CoreOutboundBuilderPrivateSocksTest {
         listOf(
             validProfile().apply { cmccProtocol = "0x81" },
             validProfile().apply { username = " " },
+            validProfile().apply { username = "界".repeat(86) },
             validProfile().apply { password = " " },
             validProfile().apply { serverPort = "0" },
         ).forEach { profile ->

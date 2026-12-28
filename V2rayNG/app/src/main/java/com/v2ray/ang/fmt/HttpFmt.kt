@@ -13,14 +13,18 @@ import java.net.URI
 object HttpFmt : FmtBase() {
     fun isProxyUri(str: String): Boolean = runCatching {
         val uri = URI(Utils.fixIllegalUrl(str))
-        uri.scheme.equals("http", true) && query(uri)["proxy"] == "http"
+        // Even an invalid share with duplicate markers must not become a subscription.
+        uri.scheme.equals("http", true) && uri.rawQuery.orEmpty().splitToSequence('&').any { item ->
+            Utils.decodeURIComponent(item.substringBefore('=')) == "proxy" &&
+                Utils.decodeURIComponent(item.substringAfter('=', "")) == "http"
+        }
     }.getOrDefault(false)
 
     fun parse(str: String): ProfileItem? = runCatching {
-        if (!isProxyUri(str)) return null
         val uri = URI(Utils.fixIllegalUrl(str))
-        if (uri.idnHost.isEmpty() || uri.port !in 1..65535) return null
+        if (!uri.scheme.equals("http", true) || uri.idnHost.isEmpty() || uri.port !in 1..65535) return null
         val parameters = query(uri)
+        if (parameters["proxy"] != "http") return null
         val headers = parameters["headers"]?.let { json ->
             val value = JsonParser.parseString(json).asJsonObject
             value.entrySet().associateTo(linkedMapOf()) { (key, item) ->
@@ -50,8 +54,12 @@ object HttpFmt : FmtBase() {
         return if (profile.username.isNullOrEmpty()) body.substringAfter('@') else body
     }
 
-    private fun query(uri: URI): Map<String, String> = uri.rawQuery.orEmpty().split('&').associate { item ->
-        val pair = item.split('=', limit = 2)
-        Utils.decodeURIComponent(pair[0]) to Utils.decodeURIComponent(pair.getOrElse(1) { "" })
+    private fun query(uri: URI): Map<String, String> = buildMap {
+        for (item in uri.rawQuery.orEmpty().splitToSequence('&')) {
+            val key = Utils.decodeURIComponent(item.substringBefore('='))
+            if (key != "proxy" && key != "headers") continue
+            require(!containsKey(key)) { "Duplicate HTTP proxy parameter" }
+            put(key, Utils.decodeURIComponent(item.substringAfter('=', "")))
+        }
     }
 }

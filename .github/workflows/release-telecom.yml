@@ -74,8 +74,8 @@ jobs:
       shell: bash
       run: |
         set -euo pipefail
-        echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --channel=0 --install "ndk;29.0.14206865"
-        echo "NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+        echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --channel=0 --install "ndk;30.0.16248370"
+        echo "NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
 
 
     - name: Setup Go
@@ -259,7 +259,7 @@ jobs:
         else
           release_args+=(--latest)
         fi
-        gh release create "$RELEASE_TAG" release-files/* "${release_args[@]}"
+        gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" release-files/* "${release_args[@]}"
 
     - name: Upload release artifact
       uses: actions/upload-artifact@v7

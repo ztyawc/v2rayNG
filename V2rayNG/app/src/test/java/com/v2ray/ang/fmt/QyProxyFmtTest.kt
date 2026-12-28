@@ -5,8 +5,8 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.QyProxyOptions
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.util.JsonUtil
-import org.junit.Assert.*
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
 
 class QyProxyFmtTest {
     private fun profile(role: String = QyProxyFmt.CN2) = ProfileItem.create(EConfigType.QYPROXY).apply {
@@ -41,7 +41,7 @@ class QyProxyFmtTest {
             base.replace(":7025", ":65536"), base.replace("test-user:test-secret", "test-user"),
             base.replace("cn2.example.test", "[::1]"), base + "&client-type=bad", base + "&tls=true", base + "&sn=other",
             base.replace("qyproxy:", "socks:"), base.replace(":7025?", ":7025/path?"), base.replace("device", "%00"))
-            .forEach { assertNull(it, QyProxyFmt.parse(it)) }
+            .forEach { assertNull(QyProxyFmt.parse(it), it) }
     }
 
     @Test fun validatesByteLimitsUnsignedIdsAndRawUsernameComposition() {
@@ -90,8 +90,10 @@ class QyProxyFmtTest {
         assertNull(http.qyProxy)
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun invalidRoleCannotBeExported() { QyProxyFmt.toUri(profile("unknown")) }
+    @Test
+    fun invalidRoleCannotBeExported() {
+        assertThrows(IllegalArgumentException::class.java) { QyProxyFmt.toUri(profile("unknown")) }
+    }
 
     @Test fun retiredTrialShareParametersAreIgnoredAndRemovedOnExport() {
         for (role in listOf(QyProxyFmt.CN2, QyProxyFmt.CN2_DOWNLOAD)) {

@@ -51,7 +51,7 @@ class ServerPrivateSocksActivity : BaseServerActivity() {
     }
 
     override fun validateProtocolConfig(config: ProfileItem): Boolean {
-        if (config.username.isNullOrBlank()) {
+        if (!CmccSocksFmt.isValidUsername(config.username)) {
             toast(R.string.server_lab_cmcc_username)
             return false
         }

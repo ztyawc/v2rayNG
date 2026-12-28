@@ -4,10 +4,10 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.util.JsonUtil
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 
 class PlaintextVlessTrojanFmtTest {
     @Test
@@ -29,7 +29,7 @@ class PlaintextVlessTrojanFmtTest {
                 } else {
                     "trojan://" + TrojanFmt.toUri(profile)
                 }
-                assertTrue("Plaintext share must explicitly disable TLS", share.contains("security=none"))
+                assertTrue(share.contains("security=none"), "Plaintext share must explicitly disable TLS")
                 val parsed = if (type == EConfigType.VLESS) VlessFmt.parse(share)!! else TrojanFmt.parse(share)
                 val restored = JsonUtil.fromJson(JsonUtil.toJson(parsed), ProfileItem::class.java)!!
                 assertEquals(profile.configType, restored.configType)

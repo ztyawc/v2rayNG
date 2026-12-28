@@ -136,7 +136,7 @@ new file mode 100644
 diff --git a/infra/conf/xray.go b/infra/conf/xray.go
 --- a/infra/conf/xray.go
 +++ b/infra/conf/xray.go
-@@ -43,6 +43,7 @@
+@@ -50,6 +50,7 @@
  		"http":        func() interface{} { return new(HTTPClientConfig) },
  		"shadowsocks": func() interface{} { return new(ShadowsocksClientConfig) },
  		"socks":       func() interface{} { return new(SocksClientConfig) },
@@ -147,8 +147,8 @@ diff --git a/infra/conf/xray.go b/infra/conf/xray.go
 diff --git a/main/distro/all/all.go b/main/distro/all/all.go
 --- a/main/distro/all/all.go
 +++ b/main/distro/all/all.go
-@@ -43,6 +43,7 @@
- 	_ "github.com/xtls/xray-core/proxy/loopback"
+@@ -44,6 +44,7 @@
+ 	_ "github.com/xtls/xray-core/proxy/masque"
  	_ "github.com/xtls/xray-core/proxy/shadowsocks"
  	_ "github.com/xtls/xray-core/proxy/socks"
 +	_ "github.com/xtls/xray-core/proxy/qyproxy"
@@ -541,7 +541,7 @@ diff --git a/proxy/qyproxy/client_test.go b/proxy/qyproxy/client_test.go
 new file mode 100644
 --- /dev/null
 +++ b/proxy/qyproxy/client_test.go
-@@ -0,0 +1,455 @@
+@@ -0,0 +1,454 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +package qyproxy
 +
@@ -565,7 +565,6 @@ new file mode 100644
 +	"github.com/xtls/xray-core/features/policy"
 +	qt "github.com/xtls/xray-core/proxy/qyproxy/transport"
 +	"github.com/xtls/xray-core/transport"
-+	"github.com/xtls/xray-core/transport/internet"
 +	"github.com/xtls/xray-core/transport/internet/stat"
 +	"github.com/xtls/xray-core/transport/pipe"
 +)
@@ -595,7 +594,7 @@ new file mode 100644
 +		if err != nil {
 +			return nil, err
 +		}
-+		return &stat.CounterConnection{Connection: &internet.PacketConnWrapper{PacketConn: conn, Dest: remote}}, nil
++		return &stat.CounterConnection{Connection: &xnet.PacketConnWrapper{PacketConn: conn, Dest: remote}}, nil
 +	}
 +	conn, err := (&net.Dialer{}).DialContext(ctx, dest.Network.SystemString(), address)
 +	if err != nil {
@@ -1962,7 +1961,7 @@ diff --git a/proxy/qyproxy/transport/client.go b/proxy/qyproxy/transport/client.
 new file mode 100644
 --- /dev/null
 +++ b/proxy/qyproxy/transport/client.go
-@@ -0,0 +1,573 @@
+@@ -0,0 +1,583 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +// Adapted from ztyawc/mihomo-cn2 at 0d09a3da4fc9b9c400a33bbd6b0e04c6543d362a.
 +package qyproxy
@@ -2533,6 +2532,16 @@ new file mode 100644
 +	return &packetConn{PacketConn: s, g: g, opts: c.opts, remote: remote, mask: mask, pending: make(map[uint16]dnsPending)}, nil
 +}
 +func sameAddr(a net.Addr, b netip.AddrPort) bool {
++	if a == nil {
++		return false
++	}
++	if udp, ok := a.(*net.UDPAddr); ok {
++		if udp == nil || udp.Port < 1 || udp.Port > 65535 {
++			return false
++		}
++		ip, ok := netip.AddrFromSlice(udp.IP)
++		return ok && ip.Unmap() == b.Addr() && uint16(udp.Port) == b.Port()
++	}
 +	p, e := netip.ParseAddrPort(a.String())
 +	return e == nil && netip.AddrPortFrom(p.Addr().Unmap(), p.Port()) == b
 +}
@@ -3053,7 +3062,7 @@ diff --git a/proxy/qyproxy/transport/conn.go b/proxy/qyproxy/transport/conn.go
 new file mode 100644
 --- /dev/null
 +++ b/proxy/qyproxy/transport/conn.go
-@@ -0,0 +1,251 @@
+@@ -0,0 +1,261 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +// Adapted from ztyawc/mihomo-cn2 at 0d09a3da4fc9b9c400a33bbd6b0e04c6543d362a.
 +package qyproxy
@@ -3068,6 +3077,7 @@ new file mode 100644
 +	"time"
 +
 +	"github.com/miekg/dns"
++	"github.com/xtls/xray-core/common/bytespool"
 +)
 +
 +type streamConn struct {
@@ -3095,11 +3105,11 @@ new file mode 100644
 +	c.wmu.Lock()
 +	defer c.wmu.Unlock()
 +	total := 0
-+	size := len(b)
-+	if size > 32768 {
-+		size = 32768
++	if len(b) == 0 {
++		return 0, nil
 +	}
-+	scratch := make([]byte, size)
++	scratch := bytespool.Alloc(int32(min(len(b), 32*1024)))
++	defer bytespool.Free(scratch)
 +	for len(b) > 0 {
 +		next := len(b)
 +		if next > len(scratch) {
@@ -3178,6 +3188,9 @@ new file mode 100644
 +func (c *packetConn) WriteTo(b []byte, a net.Addr) (int, error) {
 +	c.wmu.Lock()
 +	defer c.wmu.Unlock()
++	if a == nil {
++		return 0, ErrProtocol
++	}
 +	target, err := netip.ParseAddrPort(a.String())
 +	if err != nil || !target.Addr().Unmap().Is4() || target.Port() == 0 {
 +		return 0, ErrIPv6
@@ -3250,7 +3263,14 @@ new file mode 100644
 +func (c *packetConn) ReadFrom(b []byte) (int, net.Addr, error) {
 +	c.rmu.Lock()
 +	defer c.rmu.Unlock()
-+	wire := make([]byte, 65535)
++	// The normal Xray reader already owns a full datagram buffer. Short
++	// callers still need the whole frame to validate it before reporting truncation.
++	wire := b
++	if len(wire) < 65535 {
++		wire = bytespool.Alloc(65535)
++		defer bytespool.Free(wire)
++	}
++	wire = wire[:65535]
 +	for {
 +		n, from, err := c.PacketConn.ReadFrom(wire)
 +		if err != nil {
@@ -3299,8 +3319,7 @@ new file mode 100644
 +		c.g.untrack(c.PacketConn)
 +		err = c.PacketConn.Close()
 +		c.mu.Lock()
-+		clearPending := make(map[uint16]dnsPending)
-+		c.pending = clearPending
++		clear(c.pending)
 +		c.mu.Unlock()
 +	})
 +	return err
@@ -3839,7 +3858,7 @@ diff --git a/proxy/qyproxy/transport/protocol_test.go b/proxy/qyproxy/transport/
 new file mode 100644
 --- /dev/null
 +++ b/proxy/qyproxy/transport/protocol_test.go
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,197 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +// Adapted from ztyawc/mihomo-cn2 at 0d09a3da4fc9b9c400a33bbd6b0e04c6543d362a.
 +package qyproxy
@@ -3980,6 +3999,62 @@ new file mode 100644
 +	require.Equal(t, "4040404040404040484848484848485850", hex.EncodeToString(raw.data.Bytes()))
 +	require.False(t, c.ReaderReplaceable())
 +	require.False(t, c.WriterReplaceable())
++}
++
++type discardConn struct{ net.Conn }
++
++func (discardConn) Write(p []byte) (int, error) { return len(p), nil }
++
++func BenchmarkStreamWrite(b *testing.B) {
++	c := &streamConn{Conn: discardConn{}, mask: [8]byte{0x5a}}
++	data := make([]byte, 16384)
++	b.ReportAllocs()
++	for b.Loop() {
++		if n, err := c.Write(data); n != len(data) || err != nil {
++			b.Fatal(n, err)
++		}
++	}
++}
++
++type packetSource struct {
++	net.PacketConn
++	from net.Addr
++	data []byte
++}
++
++func (s *packetSource) ReadFrom(p []byte) (int, net.Addr, error) { return copy(p, s.data), s.from, nil }
++
++func BenchmarkPacketRead(b *testing.B) {
++	peer := netip.MustParseAddrPort("192.0.2.1:10000")
++	source := &packetSource{from: net.UDPAddrFromAddrPort(peer), data: udpFrame(peer, make([]byte, 1200), [8]byte{})}
++	c := &packetConn{PacketConn: source, remote: peer, opts: Options{Role: CN2}}
++	dst := make([]byte, 65536)
++	b.ReportAllocs()
++	for b.Loop() {
++		if n, _, err := c.ReadFrom(dst); n != 1200 || err != nil {
++			b.Fatal(n, err)
++		}
++	}
++}
++
++func TestPacketReadReusesBufferAndReportsTruncation(t *testing.T) {
++	peer := netip.MustParseAddrPort("192.0.2.1:10000")
++	mask := [8]byte{1, 2, 3, 4, 5, 6, 7, 8}
++	payload := bytes.Repeat([]byte("test"), 300)
++	source := &packetSource{from: net.UDPAddrFromAddrPort(peer), data: udpFrame(peer, payload, mask)}
++	c := &packetConn{PacketConn: source, remote: peer, opts: Options{Role: CN2}, mask: mask}
++	for _, size := range []int{65536, 15, 1200, 65536} {
++		dst := make([]byte, size)
++		n, from, err := c.ReadFrom(dst)
++		if size < len(payload) {
++			require.ErrorIs(t, err, io.ErrShortBuffer)
++		} else {
++			require.NoError(t, err)
++		}
++		require.Equal(t, min(size, len(payload)), n)
++		require.Equal(t, peer.String(), from.String())
++		require.Equal(t, payload[:n], dst[:n])
++	}
 +}
 diff --git a/proxy/qyproxy/transport/testdata/synthetic_wire.json b/proxy/qyproxy/transport/testdata/synthetic_wire.json
 new file mode 100644

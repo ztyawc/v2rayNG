@@ -9,8 +9,8 @@ import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.*
-import org.junit.Assert.*
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
 
 // ExperimentalCoroutinesApi is limited to deterministic dispatcher tests.
 // Remove when setMain/resetMain and advanceUntilIdle are stable in the pinned dependency.

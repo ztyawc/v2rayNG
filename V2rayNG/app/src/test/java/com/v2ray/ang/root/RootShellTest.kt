@@ -1,27 +1,26 @@
 package com.v2ray.ang.root
 
 import com.v2ray.ang.util.LogUtil
-import org.junit.Assert.*
-import org.junit.Before
-import org.junit.After
-import org.junit.Test
-import org.junit.Rule
-import org.junit.rules.TemporaryFolder
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 class RootShellTest {
-    @get:Rule val directory = TemporaryFolder()
+    @TempDir lateinit var directory: File
     private val logLevel = LogUtil::class.java.getDeclaredField("cachedMinPriority").apply { isAccessible = true }
     private var previous = 0
-    @Before fun suppressAndroidLogBoundary() { previous = logLevel.getInt(LogUtil); logLevel.setInt(LogUtil, Int.MAX_VALUE) }
-    @After fun restoreLogBoundary() { logLevel.setInt(LogUtil, previous) }
+    @BeforeEach fun suppressAndroidLogBoundary() { previous = logLevel.getInt(LogUtil); logLevel.setInt(LogUtil, Int.MAX_VALUE) }
+    @AfterEach fun restoreLogBoundary() { logLevel.setInt(LogUtil, previous) }
 
     @Test fun timeoutBoundsProcessEvenWhenStdoutStaysOpen() {
         val start = System.nanoTime()
         val result = RootShell.execute(listOf("sh", "-c", "exec sleep 10"), 100)
         assertFalse(result.success)
-        assertTrue("Timeout should bound the stream read", (System.nanoTime() - start) / 1_000_000 < 1500)
+        assertTrue((System.nanoTime() - start) / 1_000_000 < 1500, "Timeout should bound the stream read")
     }
 
     @Test fun drainsLargeOutputWithoutDeadlockAndCapsRetainedOutput() {
@@ -45,7 +44,7 @@ class RootShellTest {
     }
 
     @Test fun lateGrantCannotExecuteANewerScriptAfterItsOriginalLeaseEnds() {
-        val folder = directory.newFolder("path with ' quotes")
+        val folder = File(directory, "path with ' quotes").apply { mkdir() }
         val script = File(folder, "setup.sh")
         val lease = File(folder, "old.lease").apply { writeText("") }
         val marker = File(folder, "executed")

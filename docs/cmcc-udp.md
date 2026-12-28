@@ -16,23 +16,14 @@
 
 ## 可复现源码
 
-基础 `AndroidLibXrayLite` gitlink 保持 `a211a9bf4436b12736a754f26dee579d0126a90b`，固定 Xray 源码为 `5ca6f4b7d4dc20a881d4330e498892697627ec0c`。它已有 HTTP Host 和私有 TCP 补丁；本应用再应用 [UDP 增量补丁](../patches/xray-core-cmcc-udp.patch)。补丁与它的 Go 回归测试均保存在主仓库。
+基础 `AndroidLibXrayLite` gitlink 为 `2ffe5f794a32ba15b122e177b5acffc6f11c4959`，固定 Xray 源码为 `a4a3dff5b20c2faae567b742c172c7b95e75c083`。主仓库依次应用 [HTTP Host 补丁](../patches/xray-core-http-connect-custom-host.patch)、[私有 SOCKS 补丁](../patches/xray-core-cmcc-private-socks.patch)和 [UDP 增量补丁](../patches/xray-core-cmcc-udp.patch)。补丁与它的 Go 回归测试均保存在主仓库。
 
-这一应用集成层负责扩展固定的 native 输入，避免依赖没有提交的子模块工作树。`AndroidLibXrayLite/README.md` 描述的是固定基础源码；包含 UDP 的最终 AAR 必须通过仓库根部的 [build-libv2ray.sh](../build-libv2ray.sh) 构建。构建会先执行基础测试，再应用 UDP 和 CN2 补丁、执行 Go 竞态及配置测试，最后生成 ARM64 AAR。根据用户后续要求，应用和 HEV 默认也仅构建 ARM64 手机版。测试或构建失败会保留此前应用 AAR；生成物不提交到 Git。下面四种 ABI 的验收记录对应加入 CN2 前的历史构建。
+这一应用集成层负责扩展固定的 native 输入，避免依赖没有提交的子模块工作树。`AndroidLibXrayLite/README.md` 描述的是固定基础源码；包含 UDP 的最终 AAR 必须通过仓库根部的 [build-libv2ray.sh](../build-libv2ray.sh) 构建。构建在临时目录应用所有补丁并执行 Go 竞态及配置测试，最后生成 ARM64 AAR。根据用户后续要求，应用和 HEV 默认也仅构建 ARM64 手机版。测试或构建失败会保留此前应用 AAR；生成物不提交到 Git。下面四种 ABI 的验收记录对应加入 CN2 前的历史构建。
 
 从仓库根部执行：
 
 ```sh
 bash build-libv2ray.sh
-```
-
-随后可在构建后的 native staging 目录单独执行回归：
-
-```sh
-cd AndroidLibXrayLite/.build/xray-core
-GOWORK=off go test -race ./proxy/socks
-GOWORK=off go test ./proxy/http ./proxy/socks
-GOWORK=off go test ./infra/conf -run '^TestSocks'
 ```
 
 Go 用例覆盖两种认证、中继 IPv4/IPv6/域名解析、未指定中继地址、完整上行 XOR、原样下行、大报文、每包目标、截断/分片丢弃、短写/超大包错误、控制连接关闭、活跃关联取消、认证期间取消，以及 native outbound 关闭同时回收活跃和准备中的请求、拒绝关闭后的新请求。普通 SOCKS UDP 及此前私有 TCP 的测试一并运行。

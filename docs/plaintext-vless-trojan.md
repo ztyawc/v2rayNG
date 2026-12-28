@@ -10,8 +10,8 @@
 
 ## 源码与构建
 
-- AndroidLibXrayLite gitlink：`a211a9bf4436b12736a754f26dee579d0126a90b`。
-- 固定 Xray 源码：`5ca6f4b7d4dc20a881d4330e498892697627ec0c`。
+- AndroidLibXrayLite gitlink：`2ffe5f794a32ba15b122e177b5acffc6f11c4959`。
+- 固定 Xray 源码：`a4a3dff5b20c2faae567b742c172c7b95e75c083`。
 - 应用拥有的兼容补丁：`patches/xray-core-plaintext-vless-trojan.patch`。
 - `build-libv2ray.sh` 先应用现有 HTTP / CMCC / CN2 补丁，再应用兼容补丁，
   运行回归测试并生成 ARM64 AAR；所有 APK 构建和正式发布均使用这个入口。

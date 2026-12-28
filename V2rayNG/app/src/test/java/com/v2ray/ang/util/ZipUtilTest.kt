@@ -1,12 +1,11 @@
 package com.v2ray.ang.util
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipException
@@ -14,17 +13,17 @@ import java.util.zip.ZipOutputStream
 
 class ZipUtilTest {
 
-    @get:Rule
-    val temporaryFolder = TemporaryFolder()
+    @TempDir
+    lateinit var tempDir: File
 
     @Test
     fun backupArchiveRoundTripsMultipleStoreFiles() {
-        val source = temporaryFolder.newFolder("stores")
+        val source = File(tempDir, "stores").apply { mkdir() }
         File(source, "MAIN").writeText("index")
         File(source, "PROFILE_FULL_CONFIG").writeText("payload")
-        val archive = File(temporaryFolder.root, "backup.zip")
+        val archive = File(tempDir, "backup.zip")
         assertTrue(ZipUtil.zipFromFolder(source.absolutePath, archive.absolutePath))
-        val restored = File(temporaryFolder.root, "restored")
+        val restored = File(tempDir, "restored")
         assertTrue(ZipUtil.unzipToFolder(archive, restored.absolutePath))
         assertEquals("index", File(restored, "MAIN").readText())
         assertEquals("payload", File(restored, "PROFILE_FULL_CONFIG").readText())
@@ -34,21 +33,21 @@ class ZipUtilTest {
 
     @Test
     fun expiredArchiveCleanupKeepsRecentFilesAndOtherCacheEntries() {
-        val old = temporaryFolder.newFile("old.zip").apply { setLastModified(1000) }
-        val boundary = temporaryFolder.newFile("boundary.zip").apply { setLastModified(2000) }
-        val recent = temporaryFolder.newFile("recent.zip").apply { setLastModified(3000) }
-        val other = temporaryFolder.newFile("other.txt").apply { setLastModified(1000) }
-        val directory = temporaryFolder.newFolder("folder.zip").apply { setLastModified(1000) }
-        ZipUtil.removeExpiredArchives(temporaryFolder.root, 2000)
+        val old = File(tempDir, "old.zip").apply { createNewFile(); setLastModified(1000) }
+        val boundary = File(tempDir, "boundary.zip").apply { createNewFile(); setLastModified(2000) }
+        val recent = File(tempDir, "recent.zip").apply { createNewFile(); setLastModified(3000) }
+        val other = File(tempDir, "other.txt").apply { createNewFile(); setLastModified(1000) }
+        val directory = File(tempDir, "folder.zip").apply { mkdir() }.apply { setLastModified(1000) }
+        ZipUtil.removeExpiredArchives(tempDir, 2000)
         assertFalse(old.exists())
         listOf(boundary, recent, other, directory).forEach { assertTrue(it.exists()) }
-        ZipUtil.removeExpiredArchives(File(temporaryFolder.root, "missing"), 2000)
+        ZipUtil.removeExpiredArchives(File(tempDir, "missing"), 2000)
     }
 
     @Test
     fun unzipToFolderExtractsNestedFile() {
         val archive = createArchive("nested/config" to "value".toByteArray())
-        val destination = File(temporaryFolder.root, "destination")
+        val destination = File(tempDir, "destination")
 
         assertTrue(ZipUtil.unzipToFolder(archive, destination.absolutePath))
         assertEquals("value", File(destination, "nested/config").readText())
@@ -57,7 +56,7 @@ class ZipUtilTest {
     @Test
     fun extractArchiveRejectsPathTraversal() {
         val archive = createArchive("../outside" to "overwrite".toByteArray())
-        val outside = File(temporaryFolder.root, "outside")
+        val outside = File(tempDir, "outside")
 
         assertArchiveRejected(archive)
 
@@ -128,7 +127,7 @@ class ZipUtilTest {
         archive: File,
         limits: ZipUtil.ExtractionLimits = extractionLimits(),
     ) {
-        val destination = File(temporaryFolder.root, "destination")
+        val destination = File(tempDir, "destination")
         assertThrows(ZipException::class.java) {
             ZipUtil.extractArchive(archive, destination, limits)
         }
@@ -136,7 +135,7 @@ class ZipUtilTest {
     }
 
     private fun createArchive(vararg entries: Pair<String, ByteArray>): File {
-        val archive = temporaryFolder.newFile()
+        val archive = File.createTempFile("archive", ".zip", tempDir)
         ZipOutputStream(archive.outputStream()).use { output ->
             entries.forEach { (name, contents) ->
                 output.putNextEntry(ZipEntry(name))

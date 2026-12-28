@@ -1,0 +1,402 @@
+diff --git a/libv2ray_main.go b/libv2ray_main.go
+index 68af7ef..865bbed 100644
+--- a/libv2ray_main.go
++++ b/libv2ray_main.go
+@@ -2,4 +2,5 @@ package libv2ray
+ 
+ import (
++	"context"
+ 	"fmt"
+ 	"io"
+@@ -39,4 +40,7 @@ type CoreController struct {
+ 	coreInstance    *core.Instance
+ 	IsRunning       bool
++	delayMutex      sync.Mutex
++	delayCancels    map[uint64]context.CancelFunc
++	delaySeq        uint64
+ }
+ 
+@@ -150,4 +154,5 @@ func ReconcileBrowserDialer(dialerAddr string) {
+ // doShutdown shuts down the Xray instance and cleans up resources
+ func (x *CoreController) doShutdown() {
++	x.CancelMeasureDelay()
+ 	if x.coreInstance != nil {
+ 		if err := x.coreInstance.Close(); err != nil {
+diff --git a/libv2ray_main_test.go b/libv2ray_main_test.go
+new file mode 100644
+index 0000000..1fcd4b2
+--- /dev/null
++++ b/libv2ray_main_test.go
+@@ -0,0 +1,148 @@
++package libv2ray
++
++import (
++	"context"
++	"errors"
++	"io"
++	"net"
++	"net/http"
++	"net/http/httptest"
++	"sync/atomic"
++	"testing"
++	"time"
++)
++
++func TestNewDelayTestTransportAllowsKeepAlives(t *testing.T) {
++	tr := newDelayTestTransport(nil)
++	if tr.DisableKeepAlives {
++		t.Fatal("delay test transport must reuse healthy CONNECT tunnels")
++	}
++	if tr.TLSHandshakeTimeout != delayTLSHandshakeLimit {
++		t.Fatalf("unexpected TLS handshake limit: %v", tr.TLSHandshakeTimeout)
++	}
++	if tr.ResponseHeaderTimeout != delayResponseLimit {
++		t.Fatalf("unexpected response header limit: %v", tr.ResponseHeaderTimeout)
++	}
++}
++
++type closedPipeWriteConn struct {
++	net.Conn
++}
++
++func (c *closedPipeWriteConn) Write(b []byte) (int, error) {
++	return len(b), io.ErrClosedPipe
++}
++
++func TestDelayTestConnReportsNoBytesForClosedPipe(t *testing.T) {
++	client, server := net.Pipe()
++	defer client.Close()
++	defer server.Close()
++
++	conn := &delayTestConn{Conn: &closedPipeWriteConn{Conn: client}}
++	n, err := conn.Write([]byte("GET / HTTP/1.1\r\n\r\n"))
++	if err != io.ErrClosedPipe {
++		t.Fatalf("unexpected write error: %v", err)
++	}
++	if n != 0 {
++		t.Fatalf("closed pipe must report zero written bytes: got %d", n)
++	}
++}
++
++type callbackRecorder struct {
++	events []string
++}
++
++func (c *callbackRecorder) Startup() int {
++	return 0
++}
++
++func (c *callbackRecorder) Shutdown() int {
++	c.events = append(c.events, "shutdown")
++	return 0
++}
++
++func (c *callbackRecorder) OnEmitStatus(_ int, _ string) int {
++	c.events = append(c.events, "status")
++	return 0
++}
++
++func TestStopLoopSignalsShutdownBeforeStatusAndCancelsDelayContext(t *testing.T) {
++	callback := &callbackRecorder{}
++	controller := &CoreController{
++		CallbackHandler: callback,
++		IsRunning:       true,
++	}
++	ctx, release := controller.newDelayContext(5 * time.Second)
++	defer release()
++
++	if err := controller.StopLoop(); err != nil {
++		t.Fatalf("StopLoop returned an error: %v", err)
++	}
++	if !errors.Is(ctx.Err(), context.Canceled) {
++		t.Fatalf("StopLoop must cancel in-flight delay contexts: got %v", ctx.Err())
++	}
++	if controller.IsRunning {
++		t.Fatal("StopLoop must mark the controller as stopped")
++	}
++	if len(callback.events) != 2 || callback.events[0] != "shutdown" || callback.events[1] != "status" {
++		t.Fatalf("unexpected callback sequence: %#v", callback.events)
++	}
++}
++
++func TestMeasureDelayWithClientDoesNotRepeatTimedOutAttempt(t *testing.T) {
++	var hits atomic.Int32
++	unblock := make(chan struct{})
++	defer close(unblock)
++
++	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		hits.Add(1)
++		select {
++		case <-r.Context().Done():
++		case <-unblock:
++		}
++	}))
++	defer server.Close()
++
++	client := &http.Client{Timeout: 60 * time.Millisecond}
++	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
++	defer cancel()
++
++	delay, err := measureDelayWithClient(ctx, client, server.URL)
++	if delay != -1 || err == nil {
++		t.Fatalf("expected timeout failure, got delay=%d err=%v", delay, err)
++	}
++	if got := hits.Load(); got != 1 {
++		t.Fatalf("timed-out probe must not run a second attempt: got %d requests", got)
++	}
++}
++
++func TestCancelMeasureDelayUnblocksInFlightProbePromptly(t *testing.T) {
++	entered := make(chan struct{})
++	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		close(entered)
++		<-r.Context().Done()
++	}))
++	defer server.Close()
++
++	controller := &CoreController{}
++	ctx, release := controller.newDelayContext(5 * time.Second)
++	defer release()
++
++	done := make(chan error, 1)
++	go func() {
++		_, err := measureDelayWithClient(ctx, server.Client(), server.URL)
++		done <- err
++	}()
++
++	<-entered
++	controller.CancelMeasureDelay()
++
++	select {
++	case err := <-done:
++		if !errors.Is(err, context.Canceled) {
++			t.Fatalf("expected context.Canceled, got %v", err)
++		}
++	case <-time.After(time.Second):
++		t.Fatal("CancelMeasureDelay did not unblock in-flight probe within 1s")
++	}
++}
+diff --git a/libv2ray_utils.go b/libv2ray_utils.go
+index 342e516..3be8feb 100644
+--- a/libv2ray_utils.go
++++ b/libv2ray_utils.go
+@@ -19,4 +19,10 @@ import (
+ )
+ 
++const (
++	delayTestTimeout       = 5 * time.Second
++	delayTLSHandshakeLimit = 4 * time.Second
++	delayResponseLimit     = 4 * time.Second
++)
++
+ // QueryAllOutboundTrafficStats retrieves and resets all outbound traffic counters.
+ // Returns a single-line text in format: tag,direction,value;tag,direction,value;
+@@ -53,12 +59,54 @@ func (x *CoreController) QueryAllOutboundTrafficStats() string {
+ }
+ 
+-// MeasureDelay measures network latency to a specified URL through the current core instance
+-// Uses a 12-second timeout context and returns the round-trip time in milliseconds
+-// An error is returned if the connection fails or returns an unexpected status
++// CancelMeasureDelay aborts every in-flight MeasureDelay request immediately.
++func (x *CoreController) CancelMeasureDelay() {
++	x.delayMutex.Lock()
++	cancels := make([]context.CancelFunc, 0, len(x.delayCancels))
++	for id, cancel := range x.delayCancels {
++		cancels = append(cancels, cancel)
++		delete(x.delayCancels, id)
++	}
++	x.delayMutex.Unlock()
++
++	for _, cancel := range cancels {
++		cancel()
++	}
++}
++
++func (x *CoreController) newDelayContext(timeout time.Duration) (context.Context, context.CancelFunc) {
++	ctx, cancel := context.WithTimeout(context.Background(), timeout)
++	x.delayMutex.Lock()
++	if x.delayCancels == nil {
++		x.delayCancels = make(map[uint64]context.CancelFunc)
++	}
++	x.delaySeq++
++	id := x.delaySeq
++	x.delayCancels[id] = cancel
++	x.delayMutex.Unlock()
++
++	return ctx, func() {
++		x.delayMutex.Lock()
++		delete(x.delayCancels, id)
++		x.delayMutex.Unlock()
++		cancel()
++	}
++}
++
++// MeasureDelay measures network latency to a specified URL through the current core instance.
++// Cancels any superseded probe and bounds the measurement to delayTestTimeout.
+ func (x *CoreController) MeasureDelay(url string) (int64, error) {
+-	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
++	x.coreMutex.Lock()
++	running := x.IsRunning
++	inst := x.coreInstance
++	x.coreMutex.Unlock()
++	if !running || inst == nil {
++		return -1, errors.New("core instance is nil")
++	}
++
++	x.CancelMeasureDelay()
++	ctx, cancel := x.newDelayContext(delayTestTimeout)
+ 	defer cancel()
+ 
+-	return measureInstDelay(ctx, x.coreInstance, url)
++	return measureInstDelay(ctx, inst, url)
+ }
+ 
+@@ -90,20 +138,17 @@ func MeasureOutboundDelay(ConfigureFileContent string, url string) (int64, error
+ 	}
+ 	defer inst.Close()
+-	return measureInstDelay(context.Background(), inst, url)
+-}
+ 
+-// measureInstDelay measures the delay for an instance to a given URL
+-func measureInstDelay(ctx context.Context, inst *core.Instance, url string) (int64, error) {
+-	if inst == nil {
+-		return -1, errors.New("core instance is nil")
+-	}
+-
+-	if url == "" {
+-		url = "https://www.google.com/generate_204"
+-	}
++	ctx, cancel := context.WithTimeout(context.Background(), delayTestTimeout)
++	defer cancel()
++	return measureInstDelay(ctx, inst, url)
++}
+ 
+-	tr := &http.Transport{
+-		TLSHandshakeTimeout: 6 * time.Second,
+-		DisableKeepAlives:   false,
++func newDelayTestTransport(inst *core.Instance) *http.Transport {
++	return &http.Transport{
++		TLSHandshakeTimeout:   delayTLSHandshakeLimit,
++		ResponseHeaderTimeout: delayResponseLimit,
++		// The first sample establishes the tunnel; the second measures a healthy
++		// reused tunnel, matching v2rayNG's established latency semantics.
++		DisableKeepAlives: false,
+ 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+ 			dest, err := corenet.ParseDestination(fmt.Sprintf("%s:%s", network, addr))
+@@ -111,11 +156,74 @@ func measureInstDelay(ctx context.Context, inst *core.Instance, url string) (int
+ 				return nil, err
+ 			}
+-			return core.Dial(ctx, inst, dest)
++			conn, err := core.Dial(ctx, inst, dest)
++			if err != nil {
++				return nil, err
++			}
++			return &delayTestConn{Conn: conn}, nil
+ 		},
+ 	}
++}
++
++// delayTestConn fixes the byte count reported by Xray's in-memory pipe when
++// a stale tunnel is closed. No bytes reach the proxy in this case, so returning
++// zero lets net/http safely retry the replayable delay-test GET on a new tunnel.
++type delayTestConn struct {
++	net.Conn
++}
++
++func (c *delayTestConn) Write(b []byte) (int, error) {
++	n, err := c.Conn.Write(b)
++	if err != nil && errors.Is(err, io.ErrClosedPipe) {
++		return 0, err
++	}
++	return n, err
++}
++
++func drainAndCloseResponseBody(resp *http.Response) error {
++	if resp == nil || resp.Body == nil {
++		return nil
++	}
++
++	_, readErr := io.Copy(io.Discard, resp.Body)
++	closeErr := resp.Body.Close()
++	if readErr != nil {
++		return fmt.Errorf("failed to read response body: %w", readErr)
++	}
++	if closeErr != nil {
++		return fmt.Errorf("failed to close response body: %w", closeErr)
++	}
++	return nil
++}
++
++func isDelayTimeout(err error) bool {
++	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
++		return true
++	}
++	var netErr net.Error
++	return errors.As(err, &netErr) && netErr.Timeout()
++}
++
++// measureInstDelay measures the delay for an instance to a given URL
++func measureInstDelay(ctx context.Context, inst *core.Instance, url string) (int64, error) {
++	if inst == nil {
++		return -1, errors.New("core instance is nil")
++	}
++
++	tr := newDelayTestTransport(inst)
++	defer tr.CloseIdleConnections()
++	stopIdle := context.AfterFunc(ctx, tr.CloseIdleConnections)
++	defer stopIdle()
+ 
+ 	client := &http.Client{
+ 		Transport: tr,
+-		Timeout:   12 * time.Second,
++		Timeout:   delayTestTimeout,
++	}
++
++	return measureDelayWithClient(ctx, client, url)
++}
++
++func measureDelayWithClient(ctx context.Context, client *http.Client, url string) (int64, error) {
++	if url == "" {
++		url = "https://www.google.com/generate_204"
+ 	}
+ 
+@@ -124,6 +232,4 @@ func measureInstDelay(ctx context.Context, inst *core.Instance, url string) (int
+ 	var lastErr error
+ 
+-	defer tr.CloseIdleConnections()
+-
+ 	const attempts = 2
+ 	for i := 0; i < attempts; i++ {
+@@ -147,17 +253,26 @@ func measureInstDelay(ctx context.Context, inst *core.Instance, url string) (int
+ 		if err != nil {
+ 			lastErr = err
++			// Do not burn a second timeout window when the tunnel is unreachable or cancelled.
++			if ctx.Err() != nil || isDelayTimeout(err) {
++				break
++			}
+ 			continue
+ 		}
+ 
+-		_, err = io.Copy(io.Discard, resp.Body)
+-		resp.Body.Close()
+-
++		// Fully consume and close every response before reusing the tunnel or
++		// stopping the temporary Xray instance. This incorporates upstream's
++		// request-lifecycle fix while retaining the private SOCKS retry wrapper.
++		bodyErr := drainAndCloseResponseBody(resp)
+ 		if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent {
+-			lastErr = fmt.Errorf("invalid status: %s", resp.Status)
++			if bodyErr != nil {
++				lastErr = bodyErr
++			} else {
++				lastErr = fmt.Errorf("invalid status: %s", resp.Status)
++			}
+ 			continue
+ 		}
+ 
+-		if err != nil {
+-			lastErr = fmt.Errorf("failed to read response body: %w", err)
++		if bodyErr != nil {
++			lastErr = bodyErr
+ 			continue
+ 		}

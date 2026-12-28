@@ -42,12 +42,17 @@ object RootManager {
 
     private fun probe(): Boolean {
         return try {
-            val result = RootShell.execute(listOf("su", "-c", "id -u"), 1000)
-            val isRoot = result.success && result.output.trim().lineSequence().lastOrNull() == "0"
+            val result = RootProcessRunner.run(listOf("su", "-c", "id -u"), 10000, 1024)
+            if (result.code == -1) {
+                LogUtil.w(AppConfig.TAG, "RootManager: su probe timed out")
+                return false
+            }
+            val isRoot = result.code == 0 && result.output.lineSequence().filter { it.isNotBlank() }.lastOrNull()?.trim() == "0"
             LogUtil.i(AppConfig.TAG, "RootManager: root available = $isRoot")
             isRoot
         } catch (e: Exception) {
-            LogUtil.w(AppConfig.TAG, "Root mode phase=probe unavailable", e)
+            if (e is InterruptedException) Thread.currentThread().interrupt()
+            LogUtil.w(AppConfig.TAG, "RootManager: root probe failed", e)
             false
         }
     }

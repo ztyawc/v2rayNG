@@ -87,9 +87,9 @@ The reference mihomo implementation was inspected at
 buffer relay, policy timers and flow cancellation, with no mihomo dependency.
 
 `build-libv2ray.sh` applies `patches/xray-core-vk-s6.patch` after the existing
-overlays to pinned Xray source `5ca6f4b7d4dc20a881d4330e498892697627ec0c`.
-The `AndroidLibXrayLite` gitlink stays at
-`a211a9bf4436b12736a754f26dee579d0126a90b`. Generated AAR/HEV binaries are not
+overlays to pinned Xray source `a4a3dff5b20c2faae567b742c172c7b95e75c083`.
+The `AndroidLibXrayLite` gitlink points to
+`2ffe5f794a32ba15b122e177b5acffc6f11c4959`. Generated AAR/HEV binaries are not
 committed; GitHub builds them from source for the app's sole ABI, arm64-v8a.
 
 ## Validation and device limits

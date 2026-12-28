@@ -2,52 +2,57 @@
 set -euo pipefail
 
 readonly REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-readonly XRAY_DIR="$REPO_DIR/AndroidLibXrayLite/.build/xray-core"
-readonly CMCC_UDP_PATCH="$REPO_DIR/patches/xray-core-cmcc-udp.patch"
-readonly QYPROXY_PATCH="$REPO_DIR/patches/xray-core-qyproxy-cn2.patch"
-readonly QYPROXY_PRIMARY_PATCH="$REPO_DIR/patches/xray-core-qyproxy-primary.patch"
-readonly PLAINTEXT_PATCH="$REPO_DIR/patches/xray-core-plaintext-vless-trojan.patch"
-readonly UU_SNI_PATCH="$REPO_DIR/patches/xray-core-uu-custom-sni.patch"
-readonly VK_S6_PATCH="$REPO_DIR/patches/xray-core-vk-s6.patch"
-# The submodule owns the pinned source checkout, patches, assets and native tests.
-OUTPUT_AAR="$REPO_DIR/AndroidLibXrayLite/.build/libv2ray-base-arm64.aar" \
-    bash "$REPO_DIR/AndroidLibXrayLite/scripts/build-libv2ray-arm64.sh"
-# This app-owned overlay extends the pinned native source with CMCC UDP. Keeping
-# it here makes a clean CI checkout reproduce the feature without a dirty gitlink.
-git -C "$XRAY_DIR" apply --check "$CMCC_UDP_PATCH"
-git -C "$XRAY_DIR" apply "$CMCC_UDP_PATCH"
-git -C "$XRAY_DIR" apply --check "$QYPROXY_PATCH"
-git -C "$XRAY_DIR" apply "$QYPROXY_PATCH"
-git -C "$XRAY_DIR" apply --check "$QYPROXY_PRIMARY_PATCH"
-git -C "$XRAY_DIR" apply "$QYPROXY_PRIMARY_PATCH"
-git -C "$XRAY_DIR" apply --check "$PLAINTEXT_PATCH"
-git -C "$XRAY_DIR" apply "$PLAINTEXT_PATCH"
-git -C "$XRAY_DIR" apply --unidiff-zero --check "$UU_SNI_PATCH"
-git -C "$XRAY_DIR" apply --unidiff-zero "$UU_SNI_PATCH"
-git -C "$XRAY_DIR" apply --check "$VK_S6_PATCH"
-git -C "$XRAY_DIR" apply "$VK_S6_PATCH"
+readonly LIB_DIR="$REPO_DIR/AndroidLibXrayLite"
+readonly APP_LIBS="$REPO_DIR/V2rayNG/app/libs"
+mkdir -p "$REPO_DIR/build" "$APP_LIBS"
+work_dir="$(mktemp -d "$REPO_DIR/build/telecom-native.XXXXXXXX")"
+readonly XRAY_DIR="$work_dir/xray-core"
+readonly MODULE_DIR="$work_dir/androidlib"
+trap 'rm -rf "$work_dir"' EXIT
+export GOWORK=off
+# Do not let git apply scope the patch paths to the parent Android repository.
+export GIT_CEILING_DIRECTORIES="$work_dir"
+export ANDROID_NDK_HOME="${NDK_HOME:-${ANDROID_NDK_HOME:?Set NDK_HOME or ANDROID_NDK_HOME}}"
+
+# Resolve the upstream gitlink's exact Xray source and verify it against go.sum.
+# Patch private copies only. A failed build leaves the module cache and old AAR intact.
+mkdir -p "$MODULE_DIR" "$XRAY_DIR"
+cp "$LIB_DIR"/{go.mod,go.sum,libv2ray_*.go} "$MODULE_DIR/"
+cp -R "$LIB_DIR/assets" "$MODULE_DIR/"
+(
+    cd "$MODULE_DIR"
+    go mod download github.com/xtls/xray-core
+    cmp go.sum "$LIB_DIR/go.sum"
+    source_dir="$(go list -m -f '{{.Dir}}' github.com/xtls/xray-core)"
+    test -f "$source_dir/go.mod"
+    cp -R "$source_dir/." "$XRAY_DIR/"
+    chmod -R u+w "$XRAY_DIR"
+    git apply "$REPO_DIR/patches/androidlib-delay.patch"
+    test -s libv2ray_main_test.go
+    go mod edit -replace=github.com/xtls/xray-core="$XRAY_DIR"
+
+    # Upstream ships two assets. Pin the fork's third bundled database to the
+    # same bytes as 2.3.7.7 so a fresh install does not depend on a moving URL.
+    asset=assets/geoip-only-cn-private.dat
+    curl -fsSL --retry 3 --connect-timeout 15 \
+        "https://raw.githubusercontent.com/ztyawc/AndroidLibXrayLite/b75b58b88f36436d0cf0fe20bce35e56f0ba42e2/$asset" -o "$asset"
+    echo "3295035a28ee4e925a190796b0609c650d162ad4cb004ed6fed7b0329338bbe6  $asset" | sha256sum -c -
+)
 (
     cd "$XRAY_DIR"
-    GOWORK=off go test -race ./proxy/socks ./proxy/qyproxy/...
-    GOWORK=off go test -race ./infra/conf -run '^TestPlaintextVlessTrojan'
-    GOWORK=off go test -race ./proxy/uusni
-    GOWORK=off go test -race ./infra/conf -run '^TestUuSni'
-    GOWORK=off go test -race ./proxy/vks6
-    GOWORK=off go test -race ./infra/conf -run '^TestVkS6'
-    GOWORK=off go test ./proxy/http ./proxy/socks ./proxy/qyproxy/...
-    GOWORK=off go test ./infra/conf -run '^(TestSocks|TestQyProxy|TestVLess|TestTrojan|TestPlaintextVlessTrojan)'
+    for patch in http-connect-custom-host cmcc-private-socks cmcc-udp qyproxy-cn2 \
+        qyproxy-primary plaintext-vless-trojan uu-custom-sni vk-s6; do
+        git apply "$REPO_DIR/patches/xray-core-$patch.patch"
+    done
+    go test -race ./proxy/http ./proxy/socks ./proxy/qyproxy/... ./proxy/uusni ./proxy/vks6
+    go test -race ./infra/conf -run '^(TestSocks|TestQyProxy|TestVLess|TestTrojan|TestPlaintextVlessTrojan|TestUuSni|TestVkS6)'
 )
-# The requested phone build targets ARM64. Reuse the tested staging module.
 (
-    cd "$REPO_DIR/AndroidLibXrayLite/.build/androidlib"
-    GOWORK=off go test .
-    GOWORK=off gomobile bind -target=android/arm64 -androidapi 24 -trimpath \
-        -ldflags='-s -w -buildid= -checklinkname=0' \
-        -o "$REPO_DIR/AndroidLibXrayLite/.build/libv2ray-phone.aar" ./
+    cd "$MODULE_DIR"
+    go test -race .
+    gomobile init
+    gomobile bind -target=android/arm64 -androidapi 24 -trimpath \
+        -ldflags='-s -w -buildid= -checklinkname=0' -o "$work_dir/libv2ray.aar" ./
 )
-readonly APP_LIBS="$REPO_DIR/V2rayNG/app/libs"
-mkdir -p "$APP_LIBS"
-aar_staging_file=$(mktemp "$APP_LIBS/.libv2ray.aar.XXXXXX")
-trap 'rm -f "$aar_staging_file"' EXIT
-install -m 0644 "$REPO_DIR/AndroidLibXrayLite/.build/libv2ray-phone.aar" "$aar_staging_file"
-mv -f "$aar_staging_file" "$APP_LIBS/libv2ray.aar"
+test -s "$work_dir/libv2ray.aar"
+mv -f "$work_dir/libv2ray.aar" "$APP_LIBS/libv2ray.aar"

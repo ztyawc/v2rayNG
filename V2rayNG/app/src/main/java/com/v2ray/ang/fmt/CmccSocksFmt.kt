@@ -23,6 +23,10 @@ object CmccSocksFmt : FmtBase() {
         else -> null
     }
 
+    // Both private authentication methods prefix the UTF-8 username with one byte.
+    fun isValidUsername(value: String?): Boolean =
+        !value.isNullOrBlank() && value.length <= 255 && value.toByteArray(Charsets.UTF_8).size <= 255
+
     /** Parses a `cmcc://user:password@host:port?auth=0x80#remark` URI. */
     fun parse(str: String): ProfileItem? {
         return try {
@@ -37,7 +41,7 @@ object CmccSocksFmt : FmtBase() {
             } else {
                 Utils.decodeURIComponent(rawCredentials).split(":", limit = 2)
             }
-            if (credentials.size != 2 || credentials[0].isBlank() || credentials[1].isBlank()) {
+            if (credentials.size != 2 || !isValidUsername(credentials[0]) || credentials[1].isBlank()) {
                 return null
             }
 
@@ -58,7 +62,7 @@ object CmccSocksFmt : FmtBase() {
     /** Converts a private SOCKS profile to the URI body; callers prepend `cmcc://`. */
     fun toUri(config: ProfileItem): String {
         val auth = requireNotNull(normalizeCmccProtocol(config.cmccProtocol)) { "Unsupported private SOCKS authentication mode" }
-        require(!config.username.isNullOrBlank() && !config.password.isNullOrBlank()) { "Private SOCKS credentials are required" }
+        require(isValidUsername(config.username) && !config.password.isNullOrBlank()) { "Private SOCKS credentials are required" }
         val userInfo = "${Utils.encodeURIComponent(config.username.orEmpty())}:${Utils.encodeURIComponent(config.password.orEmpty())}"
         return toUriWithEncodedUserInfo(config, userInfo, hashMapOf("auth" to auth))
     }

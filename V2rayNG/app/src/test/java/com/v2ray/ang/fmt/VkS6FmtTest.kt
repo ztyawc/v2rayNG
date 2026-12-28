@@ -5,8 +5,8 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.VkS6Options
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.util.JsonUtil
-import org.junit.Assert.*
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
 
 class VkS6FmtTest {
     private fun profile() = ProfileItem.create(EConfigType.VKS6).apply {
@@ -48,7 +48,7 @@ class VkS6FmtTest {
             base.replace(":8050?", ":0?"), base.replace(":8050?", ":65536?"),
             base.replace(":8050?", ":8050/path?"), base.replace("vk-test", "%FF"),
             base.replace("synthetic-secret", "%E4%B8"), base.replace("vks6:", "uusni:")
-        )) assertNull("Malformed synthetic link accepted", VkS6Fmt.parse(text))
+        )) assertNull(VkS6Fmt.parse(text), "Malformed synthetic link accepted")
     }
 
     @Test fun credentialLimitsCountUtf8BytesAndPreserveWhitespace() {
