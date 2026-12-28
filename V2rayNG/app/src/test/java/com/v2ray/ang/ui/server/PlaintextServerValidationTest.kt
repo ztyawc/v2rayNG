@@ -5,20 +5,24 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.util.LogUtil
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 import org.mockito.Mockito
 
 class PlaintextServerValidationTest {
     private fun validate(activity: BaseServerActivity, methodName: String, config: ProfileItem): Boolean {
         val method = if (methodName == "validateCommonConfig") {
-            BaseServerActivity::class.java.getDeclaredMethod(methodName, ProfileItem::class.java)
+            BaseServerActivity::class.java.getDeclaredMethod(methodName, ServerUiState::class.java, ProfileItem::class.java)
         } else {
             activity.javaClass.getDeclaredMethod(methodName, ProfileItem::class.java)
         }
         method.isAccessible = true
-        return method.invoke(activity, config) as Boolean
+        return if (methodName == "validateCommonConfig") {
+            method.invoke(activity, ServerUiState(config.configType), config) as Boolean
+        } else {
+            method.invoke(activity, config) as Boolean
+        }
     }
 
     private fun trojan(): ProfileItem = ProfileItem.create(EConfigType.TROJAN).apply {
@@ -33,8 +37,8 @@ class PlaintextServerValidationTest {
         Mockito.mockStatic(Class.forName("com.v2ray.ang.extension.ToastExtKt")).use {
             for (security in listOf(null, "", "none", AppConfig.TLS, AppConfig.REALITY)) {
                 val profile = trojan().apply { this.security = security }
-                assertTrue("Common validation rejected $security", validate(activity, "validateCommonConfig", profile))
-                assertTrue("Trojan validation rejected $security", validate(activity, "validateProtocolConfig", profile))
+                assertTrue(validate(activity, "validateCommonConfig", profile), "Common validation rejected $security")
+                assertTrue(validate(activity, "validateProtocolConfig", profile), "Trojan validation rejected $security")
             }
         }
     }

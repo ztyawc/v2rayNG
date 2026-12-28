@@ -48,7 +48,46 @@ diff --git a/proxy/socks/client.go b/proxy/socks/client.go
  	} else {
  		ob.CanSpliceCopy = 2
  	}
-@@ -91,10 +107,16 @@
+@@ -78,7 +94,7 @@
+ 	// Connection to the outbound server.
+ 	var conn stat.Connection
+ 
+-	if err := retry.ExponentialBackoff(5, 100).On(func() error {
++	dial := func() error {
+ 		rawConn, err := dialer.Dial(ctx, dest)
+ 		if err != nil {
+ 			return err
+@@ -86,15 +102,44 @@
+ 		conn = rawConn
+ 
+ 		return nil
+-	}); err != nil {
+-		return errors.New("failed to find an available destination").Base(err)
++	}
++	var dialErr error
++	if useCMCC {
++		// Keep ordinary SOCKS retries intact. Private requests must stop retrying
++		// as soon as the owning outbound closes, including during backoff.
++		for attempt := 0; attempt < 5; attempt++ {
++			if attempt > 1 {
++				select {
++				case <-ctx.Done():
++					return ctx.Err()
++				case <-time.After(time.Duration(attempt-1) * 100 * time.Millisecond):
++				}
++			}
++			if ctx.Err() != nil {
++				return ctx.Err()
++			}
++			if dialErr = dial(); dialErr == nil {
++				break
++			}
++		}
++	} else {
++		dialErr = retry.ExponentialBackoff(5, 100).On(dial)
++	}
++	if dialErr != nil {
++		return errors.New("failed to find an available destination").Base(dialErr)
  	}
  
  	defer func() {
@@ -66,7 +105,7 @@ diff --git a/proxy/socks/client.go b/proxy/socks/client.go
  
  	p := c.policyManager.ForLevel(0)
  
-@@ -132,6 +154,13 @@
+@@ -132,6 +177,13 @@
  	if udpRequest != nil {
  		if udpRequest.Address == net.AnyIP || udpRequest.Address == net.AnyIPv6 {
  			udpRequest.Address = dest.Address
@@ -80,7 +119,7 @@ diff --git a/proxy/socks/client.go b/proxy/socks/client.go
  		}
  	}
  
-@@ -146,12 +175,21 @@
+@@ -146,12 +198,21 @@
  	}
  
  	ctx, cancel := context.WithCancel(ctx)
@@ -102,7 +141,7 @@ diff --git a/proxy/socks/client.go b/proxy/socks/client.go
  
  	var requestFunc func() error
  	var responseFunc func() error
-@@ -176,6 +214,9 @@
+@@ -176,6 +237,9 @@
  			return errors.New("failed to create UDP connection").Base(err)
  		}
  		defer udpConn.Close()
@@ -112,7 +151,7 @@ diff --git a/proxy/socks/client.go b/proxy/socks/client.go
  		requestFunc = func() error {
  			defer timer.SetTimeout(p.Timeouts.DownlinkOnly)
  			writer := &UDPWriter{Writer: udpConn, Request: request}
-@@ -201,6 +242,45 @@
+@@ -201,6 +265,45 @@
  	return nil
  }
  
@@ -194,7 +233,7 @@ diff --git a/proxy/socks/cmcc.go b/proxy/socks/cmcc.go
  	if methodReply[0] != socks5Version {
 @@ -106,6 +110,13 @@
  	if mode == cmccProtocol82 && methodReply[1] != byte(mode) {
- 		return nil, errors.New("unexpected CMCC SOCKS auth method: ", methodReply[1]).AtWarning()
+ 		return nil, errors.New("unexpected CMCC SOCKS auth method: ", methodReply[1])
  	}
 +	// A rejected 0x82 method has only two bytes. Validate them before waiting
 +	// for its four-byte challenge (manual 01, section 6).
@@ -431,7 +470,7 @@ diff --git a/proxy/socks/cmcc_udp_test.go b/proxy/socks/cmcc_udp_test.go
 new file mode 100644
 --- /dev/null
 +++ b/proxy/socks/cmcc_udp_test.go
-@@ -0,0 +1,680 @@
+@@ -0,0 +1,703 @@
 +package socks
 +
 +import (
@@ -1110,5 +1149,28 @@ new file mode 100644
 +				t.Fatal(err)
 +			}
 +		})
++	}
++}
++
++type cancelledCMCCDialer struct {
++	cmccTestDialer
++	cancel context.CancelFunc
++	calls  int
++}
++
++func (d *cancelledCMCCDialer) Dial(context.Context, net.Destination) (stat.Connection, error) {
++	d.calls++
++	d.cancel()
++	return nil, context.Canceled
++}
++
++func TestCMCCStopsRetriesAfterCancellation(t *testing.T) {
++	client, _, ctx, cancel := cmccTestStartClient(t, cmccProtocol82, "127.0.0.1:1080")
++	defer cancel()
++	dialer := &cancelledCMCCDialer{cancel: cancel}
++	r, w := pipe.New()
++	defer w.Close()
++	if err := client.Process(ctx, &transport.Link{Reader: r, Writer: w}, dialer); err == nil || dialer.calls != 1 {
++		t.Fatalf("cancelled request made %d attempts: %v", dialer.calls, err)
 +	}
 +}

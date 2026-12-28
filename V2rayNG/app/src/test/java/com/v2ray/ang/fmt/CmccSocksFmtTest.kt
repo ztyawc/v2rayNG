@@ -5,14 +5,26 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.util.JsonUtil
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Test
 
 class CmccSocksFmtTest {
+    @Test fun usernameLimitUsesEncodedBytesForBothPrivateModes() {
+        for (auth in listOf("0x80", "0x82")) {
+            val node = profile(auth).apply { username = "界".repeat(85) }
+            val link = "cmcc://" + CmccSocksFmt.toUri(node)
+            assertEquals(node.username, CmccSocksFmt.parse(link)?.username)
+            assertNull(CmccSocksFmt.parse(link.replace("cmcc://", "cmcc://a")))
+            node.username += "a"
+            assertThrows(IllegalArgumentException::class.java) { CmccSocksFmt.toUri(node) }
+        }
+    }
+
     @Test fun roundTripPreservesEncodedColonPlusPercentAndFragment() {
         val original = profile().apply {
             username = "user:name+%"
@@ -32,8 +44,10 @@ class CmccSocksFmtTest {
         assertEquals("Node%2FShanghai", restored.remarks)
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun unsupportedAuthCannotSilentlyShareAsAuth80() { CmccSocksFmt.toUri(profile("0x81")) }
+    @Test
+    fun unsupportedAuthCannotSilentlyShareAsAuth80() {
+        assertThrows(IllegalArgumentException::class.java) { CmccSocksFmt.toUri(profile("0x81")) }
+    }
 
     private fun profile(auth: String = "0x80") = ProfileItem.create(EConfigType.PRIVATE_SOCKS).apply {
         remarks = "Private SOCKS test node"
@@ -75,7 +89,7 @@ class CmccSocksFmtTest {
         )
 
         invalidUris.forEach { uri ->
-            assertNull("URI must reject private SOCKS auth mode: $uri", CmccSocksFmt.parse(uri))
+            assertNull(CmccSocksFmt.parse(uri), "URI must reject private SOCKS auth mode: $uri")
         }
     }
 

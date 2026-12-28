@@ -244,7 +244,6 @@ index 00000000..365d6f5b
 +}
 diff --git a/infra/conf/vks6_test.go b/infra/conf/vks6_test.go
 new file mode 100644
-index 00000000..177d5169
 --- /dev/null
 +++ b/infra/conf/vks6_test.go
 @@ -0,0 +1,147 @@
@@ -351,9 +350,9 @@ index 00000000..177d5169
 +	}
 +}
 +
-+func TestVkS6PreservesTransportChainingWithoutExplicitStream(t *testing.T) {
++func TestVkS6PreservesDialerProxy(t *testing.T) {
 +	var config conf.OutboundDetourConfig
-+	if err := json.Unmarshal([]byte(`{"protocol":"vks6","settings":{"address":"203.0.113.10","port":8050,"username":"vk-test","password":"synthetic-secret"},"proxySettings":{"tag":"chain","transportLayer":true}}`), &config); err != nil {
++	if err := json.Unmarshal([]byte(`{"protocol":"vks6","settings":{"address":"203.0.113.10","port":8050,"username":"vk-test","password":"synthetic-secret"},"streamSettings":{"sockopt":{"dialerProxy":"chain"}}}`), &config); err != nil {
 +		t.Fatal(err)
 +	}
 +	compiled, err := config.Build()
@@ -396,10 +395,9 @@ index 00000000..177d5169
 +	}
 +}
 diff --git a/infra/conf/xray.go b/infra/conf/xray.go
-index c748e690..f670f4ee 100644
 --- a/infra/conf/xray.go
 +++ b/infra/conf/xray.go
-@@ -45,6 +45,7 @@ var (
+@@ -52,6 +52,7 @@
  		"socks":       func() interface{} { return new(SocksClientConfig) },
  		"qyproxy":     func() interface{} { return new(QyProxyConfig) },
  		"uusni":       func() interface{} { return new(UuSniConfig) },
@@ -407,24 +405,22 @@ index c748e690..f670f4ee 100644
  		"vless":       func() interface{} { return new(VLessOutboundConfig) },
  		"vmess":       func() interface{} { return new(VMessOutboundConfig) },
  		"trojan":      func() interface{} { return new(TrojanClientConfig) },
-@@ -331,6 +332,12 @@ func (c *OutboundDetourConfig) Build() (*core.OutboundHandlerConfig, error) {
- 		return nil, errors.New("failed to build outbound handler for protocol ", c.Protocol).Base(err)
+@@ -366,6 +367,11 @@
+ 	if err := validateXDrive(ts, senderSettings.StreamSettings, senderSettings.MultiplexSettings, nil); err != nil {
+ 		return nil, err
  	}
- 
 +	if strings.EqualFold(c.Protocol, "vks6") {
 +		if err := c.configureVkS6(senderSettings); err != nil {
 +			return nil, err
 +		}
 +	}
-+
- 	return &core.OutboundHandlerConfig{
- 		SenderSettings: serial.ToTypedMessage(senderSettings),
- 		Tag:            c.Tag,
+ 
+ 	if _, ok := ts.(*masque.ClientConfig); !ok && senderSettings.StreamSettings != nil && senderSettings.StreamSettings.ProtocolName == "masque" {
+ 		return nil, errors.New("the masque transport can only be used by the masque outbound")
 diff --git a/main/distro/all/all.go b/main/distro/all/all.go
-index ca698f67..9a94e820 100644
 --- a/main/distro/all/all.go
 +++ b/main/distro/all/all.go
-@@ -45,6 +45,7 @@ import (
+@@ -46,6 +46,7 @@
  	_ "github.com/xtls/xray-core/proxy/socks"
  	_ "github.com/xtls/xray-core/proxy/qyproxy"
  	_ "github.com/xtls/xray-core/proxy/uusni"
@@ -434,7 +430,6 @@ index ca698f67..9a94e820 100644
  	_ "github.com/xtls/xray-core/proxy/vless/outbound"
 diff --git a/proxy/vks6/client.go b/proxy/vks6/client.go
 new file mode 100644
-index 00000000..4601c153
 --- /dev/null
 +++ b/proxy/vks6/client.go
 @@ -0,0 +1,219 @@
@@ -514,7 +509,7 @@ index 00000000..4601c153
 +
 +func (c *Client) Process(parent context.Context, link *transport.Link, dialer internet.Dialer) error {
 +	obs := session.OutboundsFromContext(parent)
-+	if len(obs) == 0 || !obs[len(obs)-1].Target.IsValid() {
++	if len(obs) == 0 || obs[len(obs)-1] == nil || !obs[len(obs)-1].Target.IsValid() || obs[len(obs)-1].Target.Address == nil || obs[len(obs)-1].Target.Port == 0 {
 +		return errors.New("vks6: target not specified")
 +	}
 +	ob := obs[len(obs)-1]
@@ -659,7 +654,6 @@ index 00000000..4601c153
 +}
 diff --git a/proxy/vks6/client_test.go b/proxy/vks6/client_test.go
 new file mode 100644
-index 00000000..e8e48b4f
 --- /dev/null
 +++ b/proxy/vks6/client_test.go
 @@ -0,0 +1,279 @@
@@ -879,7 +873,7 @@ index 00000000..e8e48b4f
 +	dialer := &testDialer{work: func(context.Context, xnet.Destination) (stat.Connection, error) {
 +		return nil, errors.New("unexpected dial")
 +	}}
-+	for _, target := range []xnet.Destination{xnet.UDPDestination(xnet.ParseAddress("43.174.102.54"), 53), xnet.TCPDestination(xnet.ParseAddress("::1"), 443), xnet.TCPDestination(xnet.DomainAddress("example.com"), 443), xnet.TCPDestination(xnet.ParseAddress("198.18.0.1"), 443)} {
++	for _, target := range []xnet.Destination{xnet.TCPDestination(nil, 443), xnet.TCPDestination(xnet.ParseAddress("192.0.2.1"), 0), xnet.UDPDestination(xnet.ParseAddress("43.174.102.54"), 53), xnet.TCPDestination(xnet.ParseAddress("::1"), 443), xnet.TCPDestination(xnet.DomainAddress("example.com"), 443), xnet.TCPDestination(xnet.ParseAddress("198.18.0.1"), 443)} {
 +		link, up, down := testLink()
 +		if client.Process(testContext(target), link, dialer) == nil {
 +			t.Fatal("unsupported target accepted")
@@ -1135,16 +1129,17 @@ index 00000000..d7c9c2a3
 +}
 diff --git a/proxy/vks6/conn.go b/proxy/vks6/conn.go
 new file mode 100644
-index 00000000..e1a44ef9
 --- /dev/null
 +++ b/proxy/vks6/conn.go
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,77 @@
 +// SPDX-License-Identifier: MPL-2.0
 +package vks6
 +
 +import (
 +	"io"
 +	"net"
++
++	"github.com/xtls/xray-core/common/bytespool"
 +)
 +
 +func xor(data []byte, key byte) {
@@ -1187,7 +1182,11 @@ index 00000000..e1a44ef9
 +func (c *xorConn) Write(p []byte) (int, error) {
 +	// Do not mutate caller buffers. Bound temporary storage for large writes.
 +	total := 0
-+	chunk := make([]byte, min(len(p), 32*1024))
++	if len(p) == 0 {
++		return 0, nil
++	}
++	chunk := bytespool.Alloc(int32(min(len(p), 32*1024)))
++	defer bytespool.Free(chunk)
 +	for len(p) > 0 {
 +		n := copy(chunk, p)
 +		xor(chunk[:n], c.key)
@@ -1212,10 +1211,9 @@ index 00000000..e1a44ef9
 +}
 diff --git a/proxy/vks6/conn_test.go b/proxy/vks6/conn_test.go
 new file mode 100644
-index 00000000..3fd0328b
 --- /dev/null
 +++ b/proxy/vks6/conn_test.go
-@@ -0,0 +1,60 @@
+@@ -0,0 +1,75 @@
 +// SPDX-License-Identifier: MPL-2.0
 +package vks6
 +
@@ -1274,6 +1272,21 @@ index 00000000..3fd0328b
 +	conn.fail = io.ErrClosedPipe
 +	if n, err = x.Write([]byte("123456789")); n != 7 || !errors.Is(err, io.ErrClosedPipe) {
 +		t.Fatal("partial error count", n, err)
++	}
++}
++
++type discardConn struct{ net.Conn }
++
++func (discardConn) Write(p []byte) (int, error) { return len(p), nil }
++
++func BenchmarkStreamWrite(b *testing.B) {
++	c := &xorConn{Conn: discardConn{}, key: 0x5a}
++	data := make([]byte, 16384)
++	b.ReportAllocs()
++	for b.Loop() {
++		if n, err := c.Write(data); n != len(data) || err != nil {
++			b.Fatal(n, err)
++		}
 +	}
 +}
 diff --git a/proxy/vks6/failure_test.go b/proxy/vks6/failure_test.go

@@ -3,8 +3,8 @@ package com.v2ray.ang
 import com.v2ray.ang.dto.UrlContentRequest
 import com.v2ray.ang.util.HttpUtil
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import org.junit.Assert.*
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
 import java.io.Closeable
 import java.io.IOException
 import java.net.ServerSocket
@@ -72,8 +72,10 @@ class HttpRedirectTest {
         }
     }
 
-    @Test(expected = IOException::class)
-    fun rejectsHttpsDowngrade() { HttpUtil.redirectTarget("https://example.test/sub".toHttpUrl(), "http://example.test/sub") }
+    @Test
+    fun rejectsHttpsDowngrade() {
+        assertThrows(IOException::class.java) { HttpUtil.redirectTarget("https://example.test/sub".toHttpUrl(), "http://example.test/sub") }
+    }
 
     @Test fun originComparisonIncludesSchemeAndPort() {
         val origin = "https://example.test/a".toHttpUrl()

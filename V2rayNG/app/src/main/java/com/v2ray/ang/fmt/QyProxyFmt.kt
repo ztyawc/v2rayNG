@@ -13,6 +13,8 @@ object QyProxyFmt : FmtBase() {
     const val CN2 = "cn2"
     const val CN2_DOWNLOAD = "cn2_download"
     private val keys = setOf("role", "sn", "game-id", "server-id", "client-type", "game-area", "zone", "product", "version")
+    // Read shares from the retired trial feature without enabling or re-exporting it.
+    private val ignoredLegacyKeys = setOf("fragment", "fragment-packets", "fragment-length", "fragment-interval", "fragment-max-split")
 
     fun isValid(config: ProfileItem): Boolean {
         val options = config.qyProxy ?: return false
@@ -40,7 +42,7 @@ object QyProxyFmt : FmtBase() {
                     val pair = item.split('=', limit = 2)
                     if (pair.size != 2) return null
                     val key = Utils.decodeURIComponent(pair[0])
-                    if (key !in keys || query.containsKey(key)) return null
+                    if ((key !in keys && key !in ignoredLegacyKeys) || query.containsKey(key)) return null
                     query[key] = Utils.decodeURIComponent(pair[1])
                 }
                 if (credentials?.size != 2) null

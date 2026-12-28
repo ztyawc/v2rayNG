@@ -4,34 +4,33 @@ import android.content.Context
 import android.os.Process
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.util.LogUtil
-import org.junit.After
-import org.junit.Before
-import org.junit.Assert.*
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import org.mockito.Mockito.mockStatic
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import java.io.File
 
 class RootTeardownTest {
-    @get:Rule val directory = TemporaryFolder()
+    @TempDir lateinit var directory: File
     private val logLevel = LogUtil::class.java.getDeclaredField("cachedMinPriority").apply { isAccessible = true }
     private var previous = 0
-    @Before fun suppressAndroidLogBoundary() { previous = logLevel.getInt(LogUtil); logLevel.setInt(LogUtil, Int.MAX_VALUE) }
-    @After fun restoreLogBoundary() { logLevel.setInt(LogUtil, previous) }
+    @BeforeEach fun suppressAndroidLogBoundary() { previous = logLevel.getInt(LogUtil); logLevel.setInt(LogUtil, Int.MAX_VALUE) }
+    @AfterEach fun restoreLogBoundary() { logLevel.setInt(LogUtil, previous) }
 
     @Test fun teardownRejectsRemainingRoutesAndAcceptsAbsentRules() {
         val context = mock<Context>()
-        whenever(context.filesDir).thenReturn(directory.root)
+        whenever(context.filesDir).thenReturn(directory)
         val script = mockStatic(Process::class.java).use { process ->
             process.`when`<Int> { Process.myPid() }.thenReturn(0)
             RootProxyManager::class.java.getDeclaredMethod("buildTeardown", Context::class.java)
                 .apply { isAccessible = true }.invoke(RootProxyManager, context) as String
         }
-        val bin = directory.newFolder("commands")
-        val remaining = File(directory.root, "remaining")
+        val bin = File(directory, "commands").apply { mkdir() }
+        val remaining = File(directory, "remaining")
         val commands = """#!/bin/sh
             case "${'$'}*" in
               *"-S"*) [ -f '${remaining.absolutePath}' ] && printf '%s\n' '-N ${AppConfig.ROOT_IPTABLES_CHAIN}'; exit 0 ;;

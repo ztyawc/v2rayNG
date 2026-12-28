@@ -709,7 +709,9 @@ object CoreServiceManager {
                 }
 
                 AppConfig.MSG_MEASURE_DELAY -> {
-                    activeSession?.measureDelay(intent.getStringExtra(MessageHelper.EXTRA_REQUEST_ID).orEmpty())
+                    val session = activeSession ?: return
+                    if (isOrderedBroadcast) resultCode = Activity.RESULT_OK
+                    session.measureDelay(intent.getStringExtra("content").orEmpty())
                 }
 
                 AppConfig.MSG_MEASURE_DELAY_CANCEL -> {

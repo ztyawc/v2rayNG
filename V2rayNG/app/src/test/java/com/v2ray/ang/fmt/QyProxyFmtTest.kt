@@ -5,8 +5,8 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.QyProxyOptions
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.util.JsonUtil
-import org.junit.Assert.*
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
 
 class QyProxyFmtTest {
     private fun profile(role: String = QyProxyFmt.CN2) = ProfileItem.create(EConfigType.QYPROXY).apply {
@@ -41,7 +41,7 @@ class QyProxyFmtTest {
             base.replace(":7025", ":65536"), base.replace("test-user:test-secret", "test-user"),
             base.replace("cn2.example.test", "[::1]"), base + "&client-type=bad", base + "&tls=true", base + "&sn=other",
             base.replace("qyproxy:", "socks:"), base.replace(":7025?", ":7025/path?"), base.replace("device", "%00"))
-            .forEach { assertNull(it, QyProxyFmt.parse(it)) }
+            .forEach { assertNull(QyProxyFmt.parse(it), it) }
     }
 
     @Test fun validatesByteLimitsUnsignedIdsAndRawUsernameComposition() {
@@ -90,6 +90,27 @@ class QyProxyFmtTest {
         assertNull(http.qyProxy)
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun invalidRoleCannotBeExported() { QyProxyFmt.toUri(profile("unknown")) }
+    @Test
+    fun invalidRoleCannotBeExported() {
+        assertThrows(IllegalArgumentException::class.java) { QyProxyFmt.toUri(profile("unknown")) }
+    }
+
+    @Test fun retiredTrialShareParametersAreIgnoredAndRemovedOnExport() {
+        for (role in listOf(QyProxyFmt.CN2, QyProxyFmt.CN2_DOWNLOAD)) {
+            val base = "qyproxy://test-user:test-secret@198.51.100.7:7025?role=$role&sn=test-device&game-id=456&server-id=123"
+            val original = QyProxyFmt.parse(base)!!
+            for (extra in listOf(
+                "&fragment=1&fragment-packets=1-3&fragment-length=50-100&fragment-interval=10-20&fragment-max-split=10",
+                "&fragment=0&fragment-length=unfinished&fragment-interval=")) {
+                val restored = QyProxyFmt.parse(base + extra)!!
+                assertEquals(original.qyProxy, restored.qyProxy)
+                assertEquals(original.username, restored.username)
+                assertEquals(original.password, restored.password)
+                assertEquals(QyProxyFmt.toUri(original), QyProxyFmt.toUri(restored))
+                assertFalse(QyProxyFmt.toUri(restored).contains("fragment"))
+            }
+            assertNull(QyProxyFmt.parse(base + "&fragment-unknown=1"))
+            assertNull(QyProxyFmt.parse(base + "&fragment=1&fragment=0"))
+        }
+    }
 }

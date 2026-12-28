@@ -234,23 +234,32 @@ index 0000000..bd0b1b0
 +	}
 +}
 diff --git a/infra/conf/xray.go b/infra/conf/xray.go
-index f8f3e0c..c748e69 100644
 --- a/infra/conf/xray.go
 +++ b/infra/conf/xray.go
-@@ -46,0 +47 @@ var (
+@@ -51,6 +51,7 @@
+ 		"shadowsocks": func() interface{} { return new(ShadowsocksClientConfig) },
+ 		"socks":       func() interface{} { return new(SocksClientConfig) },
+ 		"qyproxy":     func() interface{} { return new(QyProxyConfig) },
 +		"uusni":       func() interface{} { return new(UuSniConfig) },
+ 		"vless":       func() interface{} { return new(VLessOutboundConfig) },
+ 		"vmess":       func() interface{} { return new(VMessOutboundConfig) },
+ 		"trojan":      func() interface{} { return new(TrojanClientConfig) },
 diff --git a/main/distro/all/all.go b/main/distro/all/all.go
-index 67bb9f2..ca698f6 100644
 --- a/main/distro/all/all.go
 +++ b/main/distro/all/all.go
-@@ -46,0 +47 @@ import (
+@@ -45,6 +45,7 @@
+ 	_ "github.com/xtls/xray-core/proxy/shadowsocks"
+ 	_ "github.com/xtls/xray-core/proxy/socks"
+ 	_ "github.com/xtls/xray-core/proxy/qyproxy"
 +	_ "github.com/xtls/xray-core/proxy/uusni"
+ 	_ "github.com/xtls/xray-core/proxy/trojan"
+ 	_ "github.com/xtls/xray-core/proxy/vless/inbound"
+ 	_ "github.com/xtls/xray-core/proxy/vless/outbound"
 diff --git a/proxy/uusni/client.go b/proxy/uusni/client.go
 new file mode 100644
-index 0000000..f5f152a
 --- /dev/null
 +++ b/proxy/uusni/client.go
-@@ -0,0 +1,183 @@
+@@ -0,0 +1,186 @@
 +// SPDX-License-Identifier: MPL-2.0
 +package uusni
 +
@@ -288,6 +297,9 @@ index 0000000..f5f152a
 +func (c *Client) own(parent context.Context) (context.Context, func(), error) {
 +	c.mu.Lock()
 +	defer c.mu.Unlock()
++	if err := parent.Err(); err != nil {
++		return nil, nil, err
++	}
 +	if c.closed {
 +		return nil, nil, net.ErrClosed
 +	}
@@ -319,7 +331,7 @@ index 0000000..f5f152a
 +
 +func (c *Client) Process(parent context.Context, link *transport.Link, dialer internet.Dialer) error {
 +	obs := session.OutboundsFromContext(parent)
-+	if len(obs) == 0 || !obs[len(obs)-1].Target.IsValid() {
++	if len(obs) == 0 || obs[len(obs)-1] == nil || !obs[len(obs)-1].Target.IsValid() || obs[len(obs)-1].Target.Address == nil || obs[len(obs)-1].Target.Port == 0 {
 +		return errors.New("uusni: target not specified")
 +	}
 +	ob := obs[len(obs)-1]
@@ -350,17 +362,16 @@ index 0000000..f5f152a
 +	// Use the core dialer so Android protection, statistics and configured chaining
 +	// remain owned by Xray. No standalone system dial or local HTTP proxy is used.
 +	node := xnet.TCPDestination(xnet.ParseAddress(c.config.Address), xnet.Port(c.config.Port))
-+	conn, err := dialer.Dial(ctx, node)
++	handshakeCtx, finishHandshake := context.WithTimeout(ctx, p.Timeouts.Handshake)
++	defer finishHandshake()
++	conn, err := dialer.Dial(handshakeCtx, node)
 +	if err != nil {
 +		return err
 +	}
 +	defer conn.Close()
 +	stopSocket := context.AfterFunc(ctx, func() { _ = conn.Close() })
 +	defer stopSocket()
-+	deadline := time.Now().Add(p.Timeouts.Handshake)
-+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
-+		deadline = d
-+	}
++	deadline, _ := handshakeCtx.Deadline()
 +	if err := conn.SetWriteDeadline(deadline); err != nil {
 +		return err
 +	}
@@ -370,6 +381,7 @@ index 0000000..f5f152a
 +	if err := conn.SetWriteDeadline(time.Time{}); err != nil {
 +		return err
 +	}
++	finishHandshake()
 +	// No success ACK exists: the next bytes are already target TCP payload.
 +	stream := &xorConn{Conn: conn, key: byte(c.config.ObfsKey)}
 +	return relay(ctx, link, conn, func() error {
@@ -436,10 +448,9 @@ index 0000000..f5f152a
 +}
 diff --git a/proxy/uusni/client_test.go b/proxy/uusni/client_test.go
 new file mode 100644
-index 0000000..3c15dce
 --- /dev/null
 +++ b/proxy/uusni/client_test.go
-@@ -0,0 +1,272 @@
+@@ -0,0 +1,299 @@
 +// SPDX-License-Identifier: MPL-2.0
 +package uusni
 +
@@ -649,7 +660,7 @@ index 0000000..3c15dce
 +	dialer := &testDialer{work: func(context.Context, xnet.Destination) (stat.Connection, error) {
 +		return nil, errors.New("unexpected dial")
 +	}}
-+	for _, target := range []xnet.Destination{xnet.UDPDestination(xnet.DomainAddress("example.com"), 53), xnet.TCPDestination(xnet.ParseAddress("::1"), 443), xnet.TCPDestination(xnet.DomainAddress("bad/host"), 443)} {
++	for _, target := range []xnet.Destination{xnet.TCPDestination(nil, 443), xnet.TCPDestination(xnet.ParseAddress("192.0.2.1"), 0), xnet.UDPDestination(xnet.DomainAddress("example.com"), 53), xnet.TCPDestination(xnet.ParseAddress("::1"), 443), xnet.TCPDestination(xnet.DomainAddress("bad/host"), 443)} {
 +		link, up, down := testLink()
 +		if client.Process(testContext(target), link, dialer) == nil {
 +			t.Fatal("unsupported target accepted")
@@ -710,6 +721,33 @@ index 0000000..3c15dce
 +	}
 +	if dialer.calls.Load() != 1 {
 +		t.Fatal("failed node used fallback")
++	}
++}
++
++func TestHandshakeTimeoutCoversDial(t *testing.T) {
++	client := &Client{config: fixture(), policy: testPolicy{}}
++	defer client.Close()
++	dialer := &testDialer{work: func(ctx context.Context, _ xnet.Destination) (stat.Connection, error) {
++		if _, ok := ctx.Deadline(); !ok {
++			t.Error("dial has no handshake deadline")
++		}
++		return nil, context.DeadlineExceeded
++	}}
++	link, up, down := testLink()
++	defer up.Close()
++	defer down.Interrupt()
++	if err := client.Process(testContext(xnet.TCPDestination(xnet.DomainAddress("example.com"), 443)), link, dialer); !errors.Is(err, context.DeadlineExceeded) {
++		t.Fatal(err)
++	}
++}
++
++func TestAlreadyCancelledFlowDoesNotDial(t *testing.T) {
++	client := &Client{config: fixture(), policy: testPolicy{}}
++	defer client.Close()
++	ctx, cancel := context.WithCancel(testContext(xnet.TCPDestination(xnet.ParseAddress("192.0.2.2"), 443)))
++	cancel()
++	if err := client.Process(ctx, nil, nil); !errors.Is(err, context.Canceled) {
++		t.Fatal(err)
 +	}
 +}
 diff --git a/proxy/uusni/config.pb.go b/proxy/uusni/config.pb.go
@@ -895,10 +933,9 @@ index 0000000..db8b53d
 +}
 diff --git a/proxy/uusni/wire.go b/proxy/uusni/wire.go
 new file mode 100644
-index 0000000..5584ef6
 --- /dev/null
 +++ b/proxy/uusni/wire.go
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,163 @@
 +// SPDX-License-Identifier: MPL-2.0
 +// UU 11.3.5 custom-SNI TCP, without outer TLS. See docs/uu-sni.md in the app.
 +package uusni
@@ -913,6 +950,8 @@ index 0000000..5584ef6
 +	"net/netip"
 +	"strconv"
 +	"strings"
++
++	"github.com/xtls/xray-core/common/bytespool"
 +)
 +
 +func Validate(c *Config) error {
@@ -1033,7 +1072,11 @@ index 0000000..5584ef6
 +func (c *xorConn) Write(p []byte) (int, error) {
 +	// Do not mutate caller buffers. Bound temporary storage for large writes.
 +	total := 0
-+	chunk := make([]byte, min(len(p), 32*1024))
++	if len(p) == 0 {
++		return 0, nil
++	}
++	chunk := bytespool.Alloc(int32(min(len(p), 32*1024)))
++	defer bytespool.Free(chunk)
 +	for len(p) > 0 {
 +		n := copy(chunk, p)
 +		xor(chunk[:n], c.key)
@@ -1058,10 +1101,9 @@ index 0000000..5584ef6
 +}
 diff --git a/proxy/uusni/wire_test.go b/proxy/uusni/wire_test.go
 new file mode 100644
-index 0000000..1e5e861
 --- /dev/null
 +++ b/proxy/uusni/wire_test.go
-@@ -0,0 +1,125 @@
+@@ -0,0 +1,140 @@
 +// SPDX-License-Identifier: MPL-2.0
 +package uusni
 +
@@ -1185,5 +1227,20 @@ index 0000000..1e5e861
 +	conn.fail = io.ErrClosedPipe
 +	if n, err = x.Write([]byte("123456789")); n != 7 || !errors.Is(err, io.ErrClosedPipe) {
 +		t.Fatal("partial error count", n, err)
++	}
++}
++
++type discardConn struct{ net.Conn }
++
++func (discardConn) Write(p []byte) (int, error) { return len(p), nil }
++
++func BenchmarkStreamWrite(b *testing.B) {
++	c := &xorConn{Conn: discardConn{}, key: 0x5a}
++	data := make([]byte, 16384)
++	b.ReportAllocs()
++	for b.Loop() {
++		if n, err := c.Write(data); n != len(data) || err != nil {
++			b.Fatal(n, err)
++		}
 +	}
 +}

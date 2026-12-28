@@ -64,10 +64,10 @@ are handled by the core implementation.
 
 ## Source and reproducible build
 
-The app's existing `AndroidLibXrayLite` gitlink is unchanged. `build-libv2ray.sh`
+`build-libv2ray.sh`
 applies `patches/xray-core-uu-custom-sni.patch` after the existing native
 overlays, onto the pinned Xray revision
-`5ca6f4b7d4dc20a881d4330e498892697627ec0c`. This supplies Go/protobuf registration,
+`a4a3dff5b20c2faae567b742c172c7b95e75c083`. This supplies Go/protobuf registration,
 wire encoding, the native outbound and tests. It is built into `libgojni.so`
 instead of loading the old UU library. The declared app ABI is arm64-v8a.
 

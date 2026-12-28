@@ -12,6 +12,15 @@ diff --git a/proxy/qyproxy/client.go b/proxy/qyproxy/client.go
  	}
  	o := qt.Options{Server: config.Address, Port: uint16(config.Port), Role: config.Role,
  		Username: config.User, Password: config.Password, SN: config.Sn,
+@@ -196,7 +196,7 @@
+ 
+ func (c *Client) Process(parent context.Context, link *transport.Link, dialer internet.Dialer) error {
+ 	obs := session.OutboundsFromContext(parent)
+-	if len(obs) == 0 || !obs[len(obs)-1].Target.IsValid() {
++	if len(obs) == 0 || obs[len(obs)-1] == nil || !obs[len(obs)-1].Target.IsValid() || obs[len(obs)-1].Target.Address == nil || obs[len(obs)-1].Target.Port == 0 {
+ 		return errors.New("qyproxy: target not specified")
+ 	}
+ 	ob := obs[len(obs)-1]
 diff --git a/proxy/qyproxy/client_test.go b/proxy/qyproxy/client_test.go
 --- a/proxy/qyproxy/client_test.go
 +++ b/proxy/qyproxy/client_test.go
@@ -23,7 +32,7 @@ diff --git a/proxy/qyproxy/client_test.go b/proxy/qyproxy/client_test.go
  	"github.com/xtls/xray-core/common"
  	"github.com/xtls/xray-core/common/buf"
  	xnet "github.com/xtls/xray-core/common/net"
-@@ -65,6 +66,7 @@
+@@ -64,6 +65,7 @@
  type mockNode struct {
  	t                *testing.T
  	role             string
@@ -31,7 +40,7 @@ diff --git a/proxy/qyproxy/client_test.go b/proxy/qyproxy/client_test.go
  	control, data    net.Listener
  	udp              *net.UDPConn
  	token            []byte
-@@ -94,6 +96,10 @@
+@@ -93,6 +95,10 @@
  		t.Fatal(err)
  	}
  	n := &mockNode{t: t, role: role, control: c, data: d, udp: u, token: []byte("0123456789abcdef"), controlGone: make(chan struct{})}
@@ -42,7 +51,7 @@ diff --git a/proxy/qyproxy/client_test.go b/proxy/qyproxy/client_test.go
  	n.wg.Add(3)
  	go n.accept(c, n.login)
  	go n.accept(d, n.tcp)
-@@ -172,7 +178,11 @@
+@@ -171,7 +177,11 @@
  		return
  	}
  	opts := tlvs(req[5:], true)
@@ -55,7 +64,7 @@ diff --git a/proxy/qyproxy/client_test.go b/proxy/qyproxy/client_test.go
  		if len(opts[k]) != 1 || string(opts[k][0][1:]) != want {
  			n.t.Error("role configure fields", k)
  			return
-@@ -181,6 +191,9 @@
+@@ -180,6 +190,9 @@
  	tcp := n.data.Addr().(*net.TCPAddr).Port
  	udp := n.udp.LocalAddr().(*net.UDPAddr).Port
  	ack := []byte{3, 4, 4, 5, 4, 6, byte(tcp >> 8), byte(tcp), byte(udp >> 8), byte(udp)}
@@ -65,7 +74,7 @@ diff --git a/proxy/qyproxy/client_test.go b/proxy/qyproxy/client_test.go
  	challenge := []byte{3, 'a', 'b', 'c'}
  	_, e = s.Write(append(frame(1, 2, 0, ack), frame(4, 1, 17, challenge)...))
  	if e != nil {
-@@ -190,13 +203,23 @@
+@@ -189,13 +202,23 @@
  	if e != nil {
  		return
  	}
@@ -91,7 +100,7 @@ diff --git a/proxy/qyproxy/client_test.go b/proxy/qyproxy/client_test.go
  	if e != nil {
  		return
  	}
-@@ -221,7 +244,15 @@
+@@ -220,7 +243,15 @@
  		return mask, false
  	}
  	opts := tlvs(b[6:], false)
@@ -108,7 +117,7 @@ diff --git a/proxy/qyproxy/client_test.go b/proxy/qyproxy/client_test.go
  		return mask, false
  	}
  	if kind == 8 && len(opts[2]) != 2 {
-@@ -312,7 +343,8 @@
+@@ -311,7 +342,8 @@
  			_, _ = n.udp.WriteToUDP(ack, from)
  			continue
  		}
@@ -118,7 +127,7 @@ diff --git a/proxy/qyproxy/client_test.go b/proxy/qyproxy/client_test.go
  			n.t.Error("UDP before init")
  			continue
  		}
-@@ -320,15 +352,51 @@
+@@ -319,15 +351,51 @@
  			n.t.Error("UDP header")
  			continue
  		}
@@ -172,7 +181,7 @@ diff --git a/proxy/qyproxy/client_test.go b/proxy/qyproxy/client_test.go
  		t.Run(role, func(t *testing.T) {
  			n := newMockNode(t, role)
  			client := n.client()
-@@ -338,6 +406,9 @@
+@@ -337,6 +405,9 @@
  			up, input := pipe.New()
  			output, down := pipe.New()
  			target := xnet.TCPDestination(xnet.ParseAddress("192.0.2.1"), 80)
@@ -182,7 +191,7 @@ diff --git a/proxy/qyproxy/client_test.go b/proxy/qyproxy/client_test.go
  			request := session.ContextWithOutbounds(ctx, []*session.Outbound{{Target: target, Tag: "fixture"}})
  			done := make(chan error, 1)
  			go func() {
-@@ -386,6 +457,34 @@
+@@ -385,6 +456,34 @@
  				}
  				buf.ReleaseMulti(mb)
  			}
@@ -217,6 +226,19 @@ diff --git a/proxy/qyproxy/client_test.go b/proxy/qyproxy/client_test.go
  			if n.logins.Load() != 1 {
  				t.Fatal("TCP and UDP did not share one authentication")
  			}
+@@ -452,3 +551,12 @@
+ 		t.Fatal("request worker remained blocked after Close")
+ 	}
+ }
++
++func TestRejectIncompleteTargetBeforeLogin(t *testing.T) {
++	for _, ob := range []*session.Outbound{nil, {Target: xnet.TCPDestination(nil, 443)}, {Target: xnet.TCPDestination(xnet.ParseAddress("192.0.2.1"), 0)}} {
++		ctx := session.ContextWithOutbounds(t.Context(), []*session.Outbound{ob})
++		if err := new(Client).Process(ctx, nil, nil); err == nil {
++			t.Fatal("accepted missing target")
++		}
++	}
++}
 diff --git a/infra/conf/qyproxy_test.go b/infra/conf/qyproxy_test.go
 --- a/infra/conf/qyproxy_test.go
 +++ b/infra/conf/qyproxy_test.go

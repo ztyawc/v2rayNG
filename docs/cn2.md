@@ -36,7 +36,7 @@ qyproxy://test-user:test-secret@198.51.100.8:7025?role=cn2_download&sn=test-devi
 
 ## 源码与 ARM64 构建
 
-基础 AndroidLibXrayLite gitlink 为 `a211a9bf4436b12736a754f26dee579d0126a90b`，Xray 固定源码为 `5ca6f4b7d4dc20a881d4330e498892697627ec0c`。主仓库在基础 HTTP/私有 SOCKS 补丁和 UDP 增量补丁后应用 [CN2 补丁](../patches/xray-core-qyproxy-cn2.patch)及[主线增量补丁](../patches/xray-core-qyproxy-primary.patch)，不依赖已跟踪的子模块源码修改。无 TLS VLESS / Trojan 兼容补丁继续应用。
+基础 AndroidLibXrayLite gitlink 为 `2ffe5f794a32ba15b122e177b5acffc6f11c4959`，Xray 固定源码为 `a4a3dff5b20c2faae567b742c172c7b95e75c083`。主仓库在基础 HTTP/私有 SOCKS 补丁和 UDP 增量补丁后应用 [CN2 补丁](../patches/xray-core-qyproxy-cn2.patch)及[主线增量补丁](../patches/xray-core-qyproxy-primary.patch)，不依赖已跟踪的子模块源码修改。无 TLS VLESS / Trojan 兼容补丁继续应用。
 
 QyProxy transport 和合成测试改编自 ZIP 附带的 `ztyawc/mihomo-cn2` 提交 `0d09a3da4fc9b9c400a33bbd6b0e04c6543d362a`。补丁内保留 GPLv3 许可和来源说明。Xray 配置、出站接口、统计包装、实际 UDP 来源和请求生命周期由本项目接入。
 
@@ -55,13 +55,7 @@ bash build-libv2ray.sh
 ./gradlew :app:testPlaystoreDebugUnitTest :app:compilePlaystoreDebugKotlin :app:assemblePlaystoreDebug -PABI_FILTERS=arm64-v8a
 ```
 
-native staging 中的协议、竞态和整个 core 配置加载检查：
-
-```sh
-cd AndroidLibXrayLite/.build/xray-core
-GOWORK=off go test -race ./proxy/socks ./proxy/qyproxy/...
-GOWORK=off go test ./infra/conf -run '^(TestSocks|TestQyProxy)'
-```
+根目录的 `bash build-libv2ray.sh` 在临时目录应用补丁，自动运行协议、竞态和内核配置加载测试，完成后清理临时目录。
 
 ARM64 APK 要包含 `libgojni.so`、`libhev-socks5-tunnel.so` 和 `libhevsockstun.so`。从根部运行 `python3 scripts/check_native_packaging.py V2rayNG/app/build/outputs/apk/telecom/debug --abis arm64-v8a` 检查。
 

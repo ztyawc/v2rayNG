@@ -4,8 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.v2ray.ang.AngApplication
 import com.v2ray.ang.dto.ConnectionTestResult
+import com.v2ray.ang.dto.RealPingResult
 import com.v2ray.ang.dto.entities.ProfileItem
-import com.v2ray.ang.dto.entities.ServerAffiliationInfo
 import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.enums.EConfigType
@@ -15,8 +15,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.*
-import org.junit.Assert.*
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
 import org.mockito.kotlin.*
 import com.v2ray.ang.handler.ProfileStorageException
 
@@ -110,7 +110,7 @@ class MainViewModelTest {
         } finally { model.viewModelScope.cancel(); Dispatchers.resetMain() }
     }
 
-    @Test fun delayResultReadsOnlyTheChangedAffiliation() = runTest {
+    @Test fun delayResultUsesOnlyMatchingBatchWithoutReadingStorageAgain() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         val source = mock<MainDataSource>()
@@ -124,16 +124,20 @@ class MainViewModelTest {
         val model = MainViewModel(mock<AngApplication>(), source, SavedStateHandle(), dispatcher, dispatcher)
         try {
             advanceUntilIdle()
+            model.testAllRealPing()
+            advanceUntilIdle()
+            val requestId = argumentCaptor<String>()
+            verify(source).sendMsg2TestService(any(), requestId.capture())
             clearInvocations(source)
-            whenever(source.decodeAffiliationInfo("b")).thenReturn(ServerAffiliationInfo(testDelayMillis = 42))
-            events.emit(MainServiceEvent.MeasureConfigSuccess("b"))
+            events.emit(MainServiceEvent.MeasureConfigSuccess(RealPingResult("b", 42), requestId.firstValue))
             advanceUntilIdle()
             assertEquals(42L, model.serverGroupState("group").value.servers.single { it.guid == "b" }.testDelayMillis)
             verify(source, never()).getServerGuidList(any())
             verify(source, never()).decodeServerConfig(any())
-            events.emit(MainServiceEvent.MeasureConfigSuccess(""))
+            events.emit(MainServiceEvent.MeasureConfigSuccess(RealPingResult("b", 99), "stale"))
             advanceUntilIdle()
-            verify(source, times(1)).decodeAffiliationInfo(any())
+            assertEquals(42L, model.serverGroupState("group").value.servers.single { it.guid == "b" }.testDelayMillis)
+            verify(source, never()).decodeAffiliationInfo(any())
         } finally { model.viewModelScope.cancel(); Dispatchers.resetMain() }
     }
 

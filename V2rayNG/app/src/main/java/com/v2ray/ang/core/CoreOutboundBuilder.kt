@@ -240,7 +240,7 @@ object CoreOutboundBuilder {
     /** Builds a stock SOCKS outbound with the private CMCC authentication marker. */
     internal fun toOutboundPrivateSocks(profileItem: ProfileItem): OutboundBean? {
         val cmccProtocol = CmccSocksFmt.normalizeCmccProtocol(profileItem.cmccProtocol) ?: return null
-        val username = profileItem.username?.takeIf { it.isNotBlank() } ?: return null
+        val username = profileItem.username?.takeIf(CmccSocksFmt::isValidUsername) ?: return null
         val password = profileItem.password?.takeIf { it.isNotBlank() } ?: return null
         val port = profileItem.serverPort?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
         val address = getServerAddress(profileItem).takeIf { it.isNotBlank() } ?: return null
@@ -351,15 +351,34 @@ object CoreOutboundBuilder {
             ipv4Addresses.ifEmpty { listOf(AppConfig.WIREGUARD_LOCAL_ADDRESS_V4) }
         }
 
+        val defaultDns = AppConfig.WIREGUARD_LOCAL_REMOTE_DNS.split(",").map { it.trim() }
+
+        val rawDNS = profileItem.remoteDNS
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.ifEmpty { null }
+            ?: defaultDns
+
+        val remotes = if (MmkvManager.decodeSettingsBool(AppConfig.PREF_IPV6_ENABLED) == true) {
+            rawDNS
+        } else {
+            rawDNS.filter { !it.contains(":") }
+                // falling back to the IPv4 entries of the default list
+                .ifEmpty { defaultDns.filter { !it.contains(":")} }
+        }
+
         outboundBean?.settings?.let { wireguard ->
             wireguard.secretKey = profileItem.secretKey
             wireguard.address = addresses
+            wireguard.port = null
             wireguard.peers?.firstOrNull()?.let { peer ->
                 peer.publicKey = profileItem.publicKey.orEmpty()
                 peer.preSharedKey = profileItem.preSharedKey?.nullIfBlank()
                 peer.endpoint = Utils.getIpv6Address(profileItem.server) + ":${profileItem.serverPort}"
             }
             wireguard.mtu = profileItem.mtu
+            wireguard.remoteDNS = remotes
             wireguard.reserved = profileItem.reserved?.takeIf { it.isNotBlank() }?.split(",")?.filter { it.isNotBlank() }?.map { it.trim().toInt() }
         }
 

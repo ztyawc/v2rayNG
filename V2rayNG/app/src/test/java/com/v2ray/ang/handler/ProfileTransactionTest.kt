@@ -1,7 +1,7 @@
 package com.v2ray.ang.handler
 
-import org.junit.Assert.*
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
 
 class ProfileTransactionTest {
     private class MemoryStorage : ProfileTransaction.Storage {
@@ -54,7 +54,7 @@ class ProfileTransactionTest {
                 ProfileTransaction(store).commit(changes)
                 fail("Write $failure should fail")
             } catch (_: ProfileStorageException) { }
-            assertEquals("Failure at $failure", before, store.values)
+            assertEquals(before, store.values, "Failure at $failure")
         }
     }
 
@@ -66,7 +66,7 @@ class ProfileTransactionTest {
             try { ProfileTransaction(store).commit(changes) } catch (_: AssertionError) { }
             assertNotNull(store.read("MAIN", ProfileTransaction.JOURNAL))
             ProfileTransaction(store).recover()
-            assertEquals("Crash at $crash", before, store.values)
+            assertEquals(before, store.values, "Crash at $crash")
         }
     }
 
